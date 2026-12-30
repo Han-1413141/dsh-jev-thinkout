@@ -61,6 +61,14 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     <button type="button" data-pane="usage" aria-pressed="false">连接与用量</button>
   </nav>
   <div class="jev-setting-section jev-source">
+    <p class="jev-fallback" role="status"></p>
+    <div class="jev-quick" hidden>
+      <strong>Jev 限时免费筛选 · Flash 付费转述</strong>
+      <p class="jev-quick-route"></p>
+      <p class="jev-quick-privacy">候选片段发给 OpenCode 及上游，选中片段、任务类别和近期小结发给当前 DeepSeek 渠道。Flash 另行计费。</p>
+      <div class="jev-mode-actions"><button class="jev-quick-start" type="button">停止本会话联网</button></div>
+    </div>
+    <details class="jev-advanced"><summary>其他设置</summary>
     <label class="jev-setting-label">进度来源<select class="jev-mode" aria-label="进度来源">
       <option value="local">本机识别</option>
       <option value="flash">本机 + Flash 转述 · 计费</option>
@@ -72,22 +80,16 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
         <option value="native">旧版 System Duo + 原生翻译</option>
       </optgroup>
     </select></label>
-    <p class="jev-fallback" role="status"></p>
     <p class="jev-mode-note"></p>
     <p class="jev-service-note"></p>
-    <div class="jev-quick" hidden>
-      <strong>用 Jev 筛选，Flash 转述</strong>
-      <p class="jev-quick-route"></p>
-      <p class="jev-quick-privacy">仅本会话。后续候选片段发给 OpenCode 及上游，选中片段、任务类别和近期小结发给当前 DeepSeek 渠道。Flash 另行计费。</p>
-      <div class="jev-mode-actions"><button class="jev-quick-start" type="button">本会话启用 Jev + 付费 Flash</button></div>
-    </div>
     <div class="jev-consent" hidden>
       <p>仅限年满 18 岁的用户进行非商业研究与评估。启用后，任务目标、思考片段和部分工具信息将发往 System Duo。服务方记录请求和响应，可用于训练并公开脱敏数据。请勿用于敏感或机密任务。</p>
       <p><a href="https://app.vllm-sr.ai/terms" target="_blank" rel="noopener noreferrer">使用条款</a>　<a href="https://app.vllm-sr.ai/privacy" target="_blank" rel="noopener noreferrer">隐私说明</a></p>
     </div>
     <div class="jev-mode-actions"><button type="button" class="jev-apply-mode" hidden></button><button type="button" class="jev-configure" hidden>配置凭据</button></div>
+    <div class="jev-local-note"></div>
+    </details>
     <p class="jev-save-mode" role="status"></p>
-    <div class="jev-local-note">本机识别只使用预设的阶段名称。主会话依旧由 DSH 按原设置处理。</div>
   </div>
   <div class="jev-setting-section jev-policy-section"><label class="jev-setting-label">筛选频率 <select class="jev-frequency" aria-label="筛选频率"><option value="less">较少</option><option value="standard">适中</option><option value="more">较多</option></select></label><label class="jev-setting-label jev-strictness-label">筛选严格程度 <select class="jev-strictness" aria-label="筛选严格程度"><option value="inclusive">宽松</option><option value="balanced">均衡</option><option value="strict">严格 · 重要进展优先</option></select></label><p>只整理有新内容的进展。</p>
   <details class="jev-thresholds"><summary>${uiIcon('chevron')}调整具体阈值</summary><label>新信息置信阈值 <output class="jev-novelty-value"></output><input class="jev-novelty" aria-label="新信息置信阈值" type="range" min="0.5" max="0.95" step="0.05"></label><label>进展置信阈值 <output class="jev-worth-value"></output><input class="jev-worth" aria-label="进展置信阈值" type="range" min="0.3" max="0.95" step="0.05"></label><label>信息重要程度 <output class="jev-significance-value"></output><input class="jev-significance" aria-label="信息重要程度" type="range" min="0" max="4" step="0.2"></label><p>阈值越高，输出越少、筛选越严格。无关细节和重复句子始终过滤。</p><button class="jev-policy-reset" type="button">恢复默认</button></details><p class="jev-policy-note" role="status"></p></div>
@@ -100,18 +102,22 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   <div class="jev-setting-section"><label class="jev-display-label"><span>显示输入框上方的进度<small>关闭后仍可查看流程和设置</small></span><input class="jev-display-switch" type="checkbox" role="switch" aria-label="显示输入框上方的进度" checked></label><p class="jev-display-note" role="status"></p></div>
   <div class="jev-setting-section"><h3>插件调用与费用</h3><div class="jev-usage"></div><p class="jev-usage-note"></p><p>Flash 金额为目录估算。筛选服务的实际额度和费用以各服务商为准。</p></div>
   <div class="jev-setting-section jev-key-section">
+    <h3>OpenCode Jev 限时免费筛选</h3>
+    <p class="jev-get-started"></p>
+    <p>候选片段会发送给 OpenCode 及上游，选中片段、任务类别和近期小结交给 DeepSeek。可在进度设置中停止本会话联网。</p>
+    <details class="jev-advanced jev-credentials"><summary>管理凭据（可选）</summary>
     <label class="jev-setting-label">筛选服务<select class="jev-provider" aria-label="筛选服务">
-      <option value="clef">Cloudflare Clef Flash</option>
       <option value="opencode">OpenCode Jev 1.13 Free</option>
+      <option value="clef">Cloudflare Clef Flash</option>
       <option value="legacy">旧版 System Duo</option>
     </select></label>
     <form class="jev-key-form jev-provider-form" autocomplete="off">
       <p class="jev-provider-status"></p>
-      <div class="jev-clef-fields">
+      <div class="jev-clef-fields" hidden>
         <label>Cloudflare Account ID<input class="jev-account" type="password" autocomplete="off" spellcheck="false" required></label>
         <label>Cloudflare API Token（需 Workers AI 权限）<input class="jev-token" type="password" autocomplete="off" spellcheck="false" required></label>
       </div>
-      <label class="jev-opencode-field" hidden>OpenCode API Key<input class="jev-opencode-key" type="password" autocomplete="off" spellcheck="false" required disabled></label>
+      <label class="jev-opencode-field">OpenCode API Key<input class="jev-opencode-key" type="password" autocomplete="off" spellcheck="false" required disabled></label>
       <p>凭据仅存于本次 DSH 进程的内存，供选择该服务的会话使用。设置凭据不会自动开启联网。</p>
       <div><button type="submit" class="jev-provider-save" disabled>暂存凭据</button></div>
       <p class="jev-provider-result" role="status"></p>
@@ -122,6 +128,7 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
       <p>验证只检查 Key，不上传会话，也不会自动启用联网。<a href="https://app.vllm-sr.ai/docs/limits" target="_blank" rel="noopener noreferrer">查看免费限额</a></p>
       <form class="jev-key-form"><label>System Duo API Key<input class="jev-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 sk-vsr- 开头的 Key" aria-label="System Duo API Key"></label><div><button class="jev-key-import" type="submit">验证并导入</button><button class="jev-key-check" type="button">检查连接</button></div></form><p class="jev-key-note" role="status">凭据保存在本机，供本机选择旧版 System Duo 的会话使用。</p>
     </div>
+    </details>
   </div></dialog>
   <dialog class="jev-dialog jev-flow-dialog" aria-label="任务流程"><header><div><h2>任务流程</h2><p class="jev-subtitle"></p></div><button class="jev-close" aria-label="关闭流程图">${uiIcon('close')}</button></header>
   <div class="jev-toolbar"><span class="jev-live"></span><select class="jev-turn" aria-label="选择任务轮次"></select><select class="jev-branch" aria-label="任务或功能分支"><option value="all">全部任务与分支</option></select><select class="jev-flow-direction" aria-label="流程排列方向"><option value="horizontal">横向流程</option><option value="vertical">竖向流程</option></select><span class="jev-caption"><i class="jev-legend-serial"></i>串行 <i class="jev-legend-parallel"></i>并行 <i class="jev-legend-parent"></i>父子</span><div class="jev-flow-actions"><button class="jev-locate">定位当前</button><button class="jev-expand-all">展开全部</button><div class="jev-zoom-controls"><button class="jev-minus" aria-label="缩小">${uiIcon('minus')}</button><span class="jev-scale">100%</span><button class="jev-plus" aria-label="放大">${uiIcon('plus')}</button><button class="jev-fit">适应宽度</button></div></div></div>
@@ -141,7 +148,7 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   const privacy=q('.jev-quick-privacy');
   privacy.id='jev-quick-'+(++dialogSequence);
   q('.jev-quick-start').setAttribute('aria-describedby',privacy.id);
-  let decisionProviders, flashAvailable, flashLimit;
+  let decisionProviders, flashAvailable, flashLimit, stopNotSaved;
   function clearCredentials() {
     for (const input of settings.querySelectorAll('.jev-key-section input')) input.value = '';
   }
@@ -182,7 +189,7 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   }
   for (const modal of [settings,dialog]) modal.addEventListener('close',()=>modal.removeAttribute('aria-modal'));
   q('.jev-settings-open').onclick=()=>{
-    showPane('mode');showDialog(settings);refreshMode();q('.jev-mode').focus();
+    showPane('mode');showDialog(settings);refreshMode();focusModeControl();
   };
   q('.jev-settings-close').onclick=()=>settings.close();
   const outside=e=>{if(!history.hidden&&!root.contains(e.target))toggleHistory(true);};
@@ -228,6 +235,9 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   const keyErrors={invalid_key:'Key 格式不正确，请只粘贴 sk-vsr- 开头的 Key。',key_unauthorized:'Key 未通过验证，请重新复制有效的 Key。',key_inactive:'这个 Key 已失效，请在官网申请新 Key。',key_network_error:'暂时无法连接 System Duo，请检查网络后重试。',key_rate_limited:'System Duo 当前请求较多，请稍后重试。',key_save_failed:'未能保存 Key，请重试。',key_storage_unavailable:'当前环境暂不支持保存 Key，可配置 JEV_API_KEY 后使用。',key_service_error:'System Duo 服务暂不可用，请稍后重试。',key_invalid_response:'System Duo 返回了无法识别的连接信息。',key_busy:'正在处理连接，请稍候。'};
   function refreshCredentials() {
     const provider = providerSelect.value;
+    if(flashAvailable!==undefined)q('.jev-get-started').textContent = flashAvailable
+      ? '无需填写 Key。启用插件后，新建 Flash 或 Pro 会话并开启思考即可。Flash 转述按量另行计费。'
+      : '当前无法使用 Flash 转述，请检查插件及宿主设置。';
     const isClef = provider === 'clef';
     const status = decisionModeStatus(provider, decisionProviders, flashAvailable);
     q('.jev-legacy').hidden = !!status;
@@ -387,17 +397,24 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     light:'System Duo 筛选后，另将候选片段交给 DeepSeek Flash 生成中文小结，按当前渠道计费。',
     native:'System Duo 筛选后，将选中片段交给 DSH 的必应或 Google 翻译，不调用 Flash 摘要。',
   };
+  function focusModeControl() {
+    if(q('.jev-source .jev-advanced').open)q('.jev-mode').focus();
+    else if(!q('.jev-quick').hidden)q('.jev-quick-start').focus();
+    else q('.jev-source .jev-advanced summary').focus();
+  }
   function refreshMode() {
     const quick=decisionModeStatus('opencode',decisionProviders,flashAvailable);
-    const showQuick=!page && !!setMode && selectedMode==='local' && !modeDraft && !quick.reason && [2,4,8].includes(flashLimit);
+    const active=selectedMode==='opencode';
+    const showQuick=!page && !!setMode && (active || (selectedMode==='local' && !quick.reason && [2,4,8].includes(flashLimit)));
     q('.jev-quick').hidden=!showQuick;
-    q('.jev-quick-start').disabled=!showQuick || keyBusy || modeSaving;
+    const quickButton=q('.jev-quick-start');
+    quickButton.disabled=!showQuick || keyBusy || modeSaving;
+    quickButton.textContent=modeSaving?'切换中…':active?'停止本会话联网':'启用 Jev + 付费 Flash';
     if (showQuick) {
-      const limit=flashLimit;
-      q('.jev-quick-route').textContent='OpenCode Jev 1.13 限时免费，'+
-        (quick.configured?'使用已配置的 Key。':'无需填写 Key。')+
-        '每轮最多筛选 '+(limit*2)+' 次、转述 '+limit+' 次。服务异常时切回本机。';
-    }
+      q('.jev-quick-route').textContent=(active?'已开启。':'当前使用本机识别。启用后会立即处理后续片段，包括当前任务。')+
+        'OpenCode Jev 1.13 Free '+(quick.configured?'使用已配置的 Key。':'无需填写 Key。')+
+        '服务不可用时自动退回本机。';
+    } else if(!page) q('.jev-source .jev-advanced').open=true;
     const mode = modeDraft ?? selectedMode;
     const decision = decisionModeStatus(mode, decisionProviders, flashAvailable);
     const legacy = ['jev','native','light'].includes(mode);
@@ -415,12 +432,12 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
         '。筛选请求可使用宿主支持的 HTTPS 代理。选中片段、任务类别和近期小结交给 DeepSeek Flash 转述，另行计费，留存规则以该渠道为准。任一服务失败即退回本机。'
       : '';
     const fallback = selectedMode === 'local' && typeof current?.decisionFallback === 'string' && current.decisionFallback;
-    const warning = fallback ? (fallback.includes('本机') ? fallback : '本轮已退回本机。' + fallback) +
-      ' 如需联网，请重新选择服务并启用。' : '';
+    const warning = stopNotSaved ? '本次更改未能写入磁盘，重启前请检查设置。' : fallback ? (fallback.includes('本机') ? fallback : '本轮已退回本机。' + fallback) +
+      ' 可在下方重新启用。' : '';
     if (q('.jev-fallback').textContent !== warning) q('.jev-fallback').textContent = warning;
     q('.jev-local-note').textContent = mode === 'local'
       ? '主会话仍由 DSH 按原设置处理。进度记录仅保存在本机。'
-      : '仅当前会话生效。重启插件或释放会话缓存后恢复本机识别。';
+      : mode === 'opencode' ? '新会话默认开启。停止本会话联网后，重启仍保持关闭。' : '仅当前会话生效，重启后不自动恢复此来源。';
     q('.jev-configure').disabled = keyBusy || modeSaving;
     q('.jev-configure').hidden = !!reason || (!needsKey && mode !== 'opencode');
     q('.jev-configure').textContent = mode === 'clef' ? '配置 Cloudflare 凭据'
@@ -443,6 +460,7 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   q('.jev-configure').onclick = () => {
     const mode = modeDraft ?? selectedMode;
     showPane('usage');
+    q('.jev-credentials').open=true;
     selectProvider(Object.hasOwn(decisionNames, mode) ? mode : 'legacy');
     q(mode === 'clef' ? '.jev-account' : mode === 'opencode' ? '.jev-opencode-key' : '.jev-key-input').focus();
   };
@@ -452,9 +470,9 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     refreshMode();
   };
   q('.jev-quick-start').onclick = () => {
-    if (disposed || modeSaving || keyBusy || modeDraft || selectedMode!=='local' ||
+    if (disposed || modeSaving || keyBusy || !['local','opencode'].includes(selectedMode) ||
         q('.jev-quick').hidden || q('.jev-quick-start').disabled) return;
-    modeDraft='opencode';
+    modeDraft=selectedMode==='opencode'?'local':'opencode';
     refreshMode();
     return applyMode();
   };
@@ -466,9 +484,9 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
       const result = await setMode(modeDraft);
       if (disposed) return;
       modeDraft = null; modeSaving = false; render(result);
-      q('.jev-save-mode').textContent=current?.decisionFallback ? '' : selectedMode==='local'?'已切回本机，后续进度不会外发。'
-        : selectedMode==='opencode'?'已启用 Jev + Flash。发送下一条消息即可查看，连接状态以实际请求为准。':'已启用，仅处理后续内容。';
-      if(settings.open)q('.jev-mode').focus();
+      q('.jev-save-mode').textContent=current?.decisionFallback ? '' : selectedMode==='local'?'本会话已停止联网。新会话仍默认开启。'
+        : selectedMode==='opencode'?'已启用 Jev + 付费 Flash，立即处理后续片段。':'已启用，仅处理后续内容。';
+      if(settings.open)focusModeControl();
     } catch {
       if(!disposed)q('.jev-save-mode').textContent='切换失败，请检查连接与可用服务。';
     } finally {
@@ -575,6 +593,7 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     onSnapshot?.(data);
     canTranslate = data?.translatorAvailable === true;
     flashAvailable = data?.flashAvailable;
+    stopNotSaved = data?.stopNotSaved;
     flashLimit = data?.flashLimit ?? data?.state?.flashLimit;
     canNarrate = flashAvailable !== false;
     decisionProviders = data?.decisionProviders;
@@ -615,12 +634,13 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     const label = routeNote || fallbackLabel || current.issue ||
       (ended ? (current.busy?'本轮已结束，正在整理进度':'本轮已结束') :
         current.running ? current.message || '正在分析任务' :
+          selectedMode === 'opencode' ? '限时免费筛选 · Flash 付费转述' :
           selectedMode === 'local' ? '本机识别 · 等待任务' : selectedMode === 'flash' ? 'Flash 转述 · 等待任务' : '联网筛选 · 等待任务');
     if(q('.jev-current').textContent!==label)q('.jev-current').textContent=label;
     historyButton.setAttribute('aria-label',(history.hidden?'展开':'收起')+'进度历史，'+label);
     q('.jev-bar').dataset.jevAnimate=String(current.running===true && !routeNote);
     q('.jev-bar').dataset.network=String(selectedMode!=='local');
-    const serviceLabel={local:'JeV',flash:'JeV · Flash',opencode:'JeV · OpenCode',clef:'JeV · Clef'};
+    const serviceLabel={local:'JeV',flash:'JeV · Flash',opencode:current.running || ended ? 'JeV · OpenCode':'Jev',clef:'JeV · Clef'};
     q('.jev-brand').textContent=serviceLabel[selectedMode] || 'JeV · 联网';
     renderHistory();renderUsage();
     q('.jev-subtitle').textContent=progressHistory(current).length ? '选择阶段或工作项查看记录' : '任务开始后在这里查看记录';

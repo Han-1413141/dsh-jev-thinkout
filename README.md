@@ -4,11 +4,11 @@
 
 让 DeepSeek 画一只骑自行车的鹈鹕。等了半天，屏幕上还是「思考中」。它在画车轮，还是在想怎么让两只蹼脚踩准踏板？
 
-这次网页从发出请求到回答完成用了 **8 分 36 秒**。开了 Jev 筛选和 Flash 转述后，等了约 6 秒，聊天里就出现了「正在规划骑行动画与海边场景布局」。随后的小结提到了蹼脚与车轮的联动、海浪和灯塔。
+这次网页从发出请求到回答完成用了 **8 分 36 秒**。任务开始约 6 秒后，聊天里就出现了「正在规划骑行动画与海边场景布局」。随后的小结提到了蹼脚与车轮的联动、海浪和灯塔。
 
-[![约 14 秒快放预览，点击下载 40 秒完整版。先看原生等待，再看 Jev 筛选、Flash 转述和网页成品](https://raw.githubusercontent.com/Han-1413141/dsh-jev-thinkout/main/docs/images/thinkout-replay.webp)](https://github.com/Han-1413141/dsh-jev-thinkout/releases/download/v0.7.3/JeV-Thinkout.mp4)
+[![约 10 秒快放预览，点击下载 30 秒完整版。先看原生等待，再看 Jev 筛选、Flash 转述和网页成品](https://raw.githubusercontent.com/Han-1413141/dsh-jev-thinkout/main/docs/images/thinkout-replay.webp)](https://github.com/Han-1413141/dsh-jev-thinkout/releases/download/v0.7.4/JeV-Thinkout.mp4)
 
-上方动图快放约 14 秒。[下载 40 秒完整版（MP4，1080p）](https://github.com/Han-1413141/dsh-jev-thinkout/releases/download/v0.7.3/JeV-Thinkout.mp4)
+上方动图快放约 10 秒。[下载 30 秒完整版（MP4，1080p）](https://github.com/Han-1413141/dsh-jev-thinkout/releases/download/v0.7.4/JeV-Thinkout.mp4)
 
 片中用代码重现同一个任务。第一遍模拟收起思考详情后的等待，第二遍按实测进展回放，保留关键转述，压缩了等待时间。
 
@@ -24,6 +24,8 @@
 
 ## 在 DSH 里安装
 
+**启用前先看费用与发送范围。** 新会话默认由 OpenCode Jev 1.13 Free 筛选，限时免费，无需填写 Key。候选片段会发给 OpenCode 及上游。选中片段、任务类别和近期小结发给当前 DeepSeek 渠道，由 Flash 转述，按量另行计费。
+
 1. 打开侧栏 **插件 → 添加插件**，在「包名或地址」粘贴下面的包名，点「安装」。
 
    ```text
@@ -31,11 +33,9 @@
    ```
 
 2. 在「已安装」里选中这个插件，打开 **启用插件**。如果 DSH 提示重启，按提示操作。
-3. 新建 Flash 或 Pro 会话并开启思考。输入框上方出现 JeV 进度条后，就可以发任务了。
+3. 新建 Flash 或 Pro 会话，开启思考。输入框上方会显示「Jev 限时免费筛选 · Flash 付费转述」。直接发出任务即可。
 
-默认使用**本机识别**，不用填 Key，插件不额外调用模型。它根据关键词和工具事件显示简短状态，例如「正在梳理实现方案」。
-
-**想看到上面那样的具体转述？** 点进度条右侧的调节图标，阅读「进度来源」里的发送范围和费用，点 **本会话启用 Jev + 付费 Flash**。看到「JeV · OpenCode」后，发送下一条任务。OpenCode 可免 Key 尝试，首次请求时才会连接。
+不想在某次对话中外发片段时，发消息前点进度条右侧的调节图标，选择 **停止本会话联网**。其他新会话仍默认开启。要全部停用，请在 DSH 插件页关闭插件。
 
 安装源查不到时，可切换到「npm 官方源」，或从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/latest) 下载 `.tgz`，把它在 DSH 所在电脑上的完整路径粘贴到「包名或地址」。命令行安装和升级见[使用指南](docs/user-guide.md)。
 
@@ -50,10 +50,8 @@
 
 | 进度来源 | 插件把内容交给谁 | 额外费用 |
 | --- | --- | --- |
-| 本机识别（默认） | 只在 DSH 所在电脑处理 | 0 元 |
-| 本机 + Flash 转述 | 在本机筛选，选中的片段交给当前 DeepSeek 渠道 | Flash 转述费 |
-| [OpenCode Jev 1.13 Free](https://opencode.ai/docs/console/models/) + Flash | 候选片段交给 OpenCode 及上游，选中的片段交给 DeepSeek | 筛选限时免费，Flash 转述计费 |
-| [Cloudflare Clef Flash](https://developers.cloudflare.com/workers-ai/models/clef-flash/) + Flash | 候选片段交给 Cloudflare，选中的片段交给 DeepSeek | 筛选用 [Workers AI 共享额度](https://developers.cloudflare.com/workers-ai/platform/pricing/)，另计 Flash 转述费 |
+| [OpenCode Jev 1.13 Free](https://opencode.ai/docs/console/models/) + Flash（默认） | 候选片段发给 OpenCode 及上游，选中后由 DeepSeek 转述 | 筛选限时免费，Flash 转述计费 |
+| 本机兜底 | 插件仅在本机处理进展 | 0 元 |
 
 **画鹈鹕这一次多花了多少？** 完整生成网页的那一轮，主任务约 0.548 元，Jev 筛选免费，3 次 Flash 转述合计约 0.00184 元，约为主任务费用的 **0.34%**。按本轮空闲时段的 token 用量估算，未计入此前两轮未完成的尝试。
 
@@ -61,10 +59,12 @@
 
 即使主回答用 Pro，辅助转述也用 Flash。Jev 模式默认每轮最多筛选 8 次、转述 4 次。在「连接与用量」里可查实际调用次数。使用第三方渠道时，以该渠道账单为准。
 
-**处理敏感内容时建议留在本机。** 联网只对当前会话后续片段生效，Flash 还会收到任务类别和近期小结。使用 OpenCode 或 Clef 时，筛选或转述失败会自动退回本机。其他模式请主动停止联网。在「进度来源」选择「本机识别」，点击「停止联网，切回本机」。仅隐藏进度条不会停止联网。插件不修改主会话提示词，主会话仍按你的 DSH 配置运行。
+**筛选或转述失败时自动退回本机**，不会改用其他联网服务。旧版留有记录的会话和已停止联网的会话不会随重启自动开启，需要时在「进度来源」点「启用 Jev + 付费 Flash」。隐藏进度条不会停止联网。主对话仍按 DSH 配置运行。
 
 <details>
 <summary>服务商隐私说明和其他接入方式</summary>
+
+如需手动选择其他来源，可展开「进度设置 → 进度来源 → 其他设置」。
 
 [OpenCode 的隐私政策](https://opencode.ai/legal/privacy-policy)说明普通推理不保存提示词，实际推理仍经过上游。[Cloudflare 的数据使用说明](https://developers.cloudflare.com/workers-ai/platform/data-usage/)列出了标准无状态推理的留存政策、法律例外和运营元数据。Clef Flash 需要 Account ID 和具备 Workers AI 推理权限的 Token。DeepSeek 渠道的留存规则另行适用。
 

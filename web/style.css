@@ -217,7 +217,11 @@ body[data-ds-dark-theme] :is(.jev,.jev-chat-thread){
 .jev .jev-setting-section a{color:var(--jev-accent);text-underline-offset:3px}
 .jev-source .jev-mode-note{font-size:13px;color:var(--jev-fg);line-height:1.7;margin-top:14px}
 .jev-local-note{font-size:12px;line-height:1.7;color:var(--jev-muted);padding:12px;margin:12px 0 2px;border-radius:10px;background:var(--jev-wash)}
-.jev-quick{margin-top:16px;padding:16px 0 4px;border-top:1px solid var(--jev-rule);font-size:14px}
+.jev-quick{padding:0 0 4px;font-size:14px}
+.jev-advanced{margin-top:12px;font-size:13px}
+.jev-advanced>summary{color:var(--jev-muted);cursor:pointer;padding:6px 0}
+.jev-advanced[open]>summary{margin-bottom:10px}
+.jev-bar[data-network=true] .jev-status-toggle{overflow:hidden}
 .jev-quick[hidden]{display:none}
 .jev-quick strong{font-weight:600;color:var(--jev-fg)}
 .jev-quick .jev-quick-route,.jev-quick .jev-quick-privacy{margin:6px 0;color:var(--jev-muted);font-size:13px;line-height:1.65}

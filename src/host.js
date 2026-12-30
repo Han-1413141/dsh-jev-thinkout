@@ -14,7 +14,7 @@ import { createCostIntegration } from './cost-integration.js';
 import { createKeyManager } from './key-manager.js';
 
 export const name = 'dsh-jev-thinkout';
-export const version = '0.7.3';
+export const version = '0.7.4';
 export const inject = ['llm'];
 
 export async function apply(ctx, config = {}) {
@@ -67,12 +67,13 @@ export async function apply(ctx, config = {}) {
       for (const session of sessions.values()) session.translator = undefined;
     });
   });
-  const narrator=config.naturalSummaries===false?null:createNarrator(ctx.llm,{
+  const canNarrate=enabled && config.naturalSummaries!==false && typeof ctx.llm?.prepareCall==='function';
+  const narrator=canNarrate?createNarrator(ctx.llm,{
     getPricing,getBilling:billing.supported,onUsage:record=>recordUsage('jev-summary',record),
-  });
-  // The new service retains submissions. Neither an old key nor a legacy
-  // summary setting grants consent to start sending new session content.
-  const summaryMode = 'local';
+  }):null;
+  // Only the named free screener is automatic. Never infer another
+  // provider from a key, an old config or a cached session.
+  const summaryMode = canNarrate ? 'opencode' : 'local';
   const appearance=['orbit','whale','native','none'].includes(config.appearance)?config.appearance:'whale';
   const summaryAppearance=config.summaryAppearance==='plain'?'plain':'tagged';
   const showStatusBar=config.showStatusBar!==false;
@@ -88,6 +89,13 @@ export async function apply(ctx, config = {}) {
     } catch {}
   }
   const allowedWorkspace = config.workspace ? path.resolve(config.workspace).toLowerCase() : null;
+  const unsavedStops=new Set();
+  const initialMode=(id,state)=>summaryMode==='opencode' && !unsavedStops.has(id) &&
+    store.allowsDefault(id,state) ? 'opencode' : 'local';
+  function rememberStop(id,paused) {
+    if(store.setPaused(id,paused))unsavedStops.delete(id);
+    else unsavedStops.add(id);
+  }
   const get = id => {
     if (!sessions.has(id)) {
       if (sessions.size >= maxSessions) {
@@ -95,8 +103,16 @@ export async function apply(ctx, config = {}) {
         if (!old) return null;
         old[1].dispose(); sessions.delete(old[0]); routes.delete(old[0]);
       }
-      const pipeline=new ProgressPipeline({sessionId:id,client,decisions,translator,narrator,summaryMode,appearance,summaryAppearance,showStatusBar,flowDirection,outputPolicy:config.outputPolicy,onChange:state=>store.schedule(state)});
-      pipeline.restore(store.read(id));
+      const saved=store.read(id);
+      let hadFallback=false;
+      const pipeline=new ProgressPipeline({sessionId:id,client,decisions,translator,narrator,
+        summaryMode:initialMode(id,saved),appearance,summaryAppearance,showStatusBar,flowDirection,
+        outputPolicy:config.outputPolicy,onChange:state=>{
+          if(state.decisionFallback && !hadFallback)rememberStop(id,true);
+          hadFallback=!!state.decisionFallback;
+          store.schedule(state);
+        }});
+      pipeline.restore(saved);
       sessions.set(id,pipeline);
       for(const record of pipeline.jevUsage.state.records)billing.submit(id,'jev-decision',record);
       for(const record of pipeline.lightUsage.state.records)billing.submit(id,'jev-summary',record);
@@ -116,12 +132,12 @@ export async function apply(ctx, config = {}) {
   }, {global:true});
   ctx.on('session/event', (session,event) => {
     const id = String(session.id);
-    // A human request can precede its first header. Capture only events
-    // actually received since the user selected a network source.
+    // Requests can precede the first header and the first UI poll.
+    // Only live events may prime an online session. Never replay its log.
     if (enabled && routes.get(id) !== 'listening' && ['turn/start','user/message','todo/write'].includes(event.type)) {
-      const pipeline = sessions.get(id);
-      if (!pipeline || pipeline.summaryMode === 'local') return;
       if (event.type === 'user/message' && !userGoal(event)) return;
+      const pipeline = sessions.get(id) ?? (summaryMode==='opencode' && event.type==='user/message' ? get(id) : null);
+      if (!pipeline || pipeline.summaryMode === 'local') return;
       const prior = beforeHeader.get(pipeline);
       const events = prior?.contextId === pipeline.contextId ? prior.events : new Map();
       events.set(event.type, event);
@@ -190,14 +206,14 @@ export async function apply(ctx, config = {}) {
         }
       }
       if (view.stats) view.stats = { narrated:view.stats.narrated };
-      return { ...view, summaryMode:currentMode(id),
+      return { ...view, summaryMode:currentMode(id,state),
         running:sessions.has(id) && !!state.running, busy:sessions.has(id) && !!state.busy };
     };
-    const currentMode = id => sessions.get(id)?.summaryMode ?? 'local';
+    const currentMode = (id,state) => sessions.get(id)?.summaryMode ?? initialMode(id,state);
     const result=(id,state)=>({
-      version,enabled,outputPolicy:state?.outputPolicy??normalizeOutputPolicy(config.outputPolicy),
+      version,enabled,stopNotSaved:unsavedStops.has(id),outputPolicy:state?.outputPolicy??normalizeOutputPolicy(config.outputPolicy),
       flashLimit:flashRequestLimit(state?.outputPolicy??config.outputPolicy),
-      decisionProviders:decisions.status(),translatorAvailable:!!translator,flashAvailable:!!narrator,configured:!!client.apiKey,connection:keys.status(),billingIntegration:billing.status(),summaryMode:currentMode(id),appearance:state?.appearance??appearance,summaryAppearance:state?.summaryAppearance??summaryAppearance,showStatusBar:state?.showStatusBar??showStatusBar,flowDirection:state?.flowDirection??flowDirection,
+      decisionProviders:decisions.status(),translatorAvailable:!!translator,flashAvailable:!!narrator,configured:!!client.apiKey,connection:keys.status(),billingIntegration:billing.status(),summaryMode:currentMode(id,state),appearance:state?.appearance??appearance,summaryAppearance:state?.summaryAppearance??summaryAppearance,showStatusBar:state?.showStatusBar??showStatusBar,flowDirection:state?.flowDirection??flowDirection,
       observation:routes.get(id)||'not_observed',
       state:visibleState(id,state),
     });
@@ -272,6 +288,7 @@ export async function apply(ctx, config = {}) {
         result:{ok:false,error:{code:error}}});
       if (pipeline.summaryMode !== mode) beforeHeader.delete(pipeline);
       pipeline.setSummaryMode(mode);
+      rememberStop(id,mode!=='opencode');
       store.schedule(pipeline.snapshot());store.flush();
       return Response.json({type:'server-response',rpcId:envelope.rpcId,
         result:{ok:true,value:result(id,pipeline.snapshot())}});

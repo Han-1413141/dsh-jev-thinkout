@@ -81,6 +81,7 @@ export class ProgressPipeline {
     this.contextId = randomUUID();
     this.verificationPlan = false;
     this.title = '当前任务';
+    this.liveCategory = '当前任务';
     this.taskGoal = '';
     this.goalSeq = null;
     this.previousExcerpt = '';
@@ -118,7 +119,7 @@ export class ProgressPipeline {
     // Reopening a previous display must not supply a private goal for later calls.
     this.taskGoal = '';
     this.goalSeq=Number.isSafeInteger(state.goalSeq)?state.goalSeq:null;
-    // Display history survives reload; permission to send content never does.
+    // The host resolves the new-session default and stop marker before restore.
     if(['orbit','whale','native','none'].includes(state.appearance))this.appearance=state.appearance;
     if(state.outputPolicy)this.outputPolicy=normalizeOutputPolicy(state.outputPolicy);
     this.screening.restore(state.decisionUsage);
@@ -167,6 +168,7 @@ export class ProgressPipeline {
     this.lastNodeId = null;
     this.reports.latest.clear();
     this.title = localTitle(this.taskGoal);
+    this.liveCategory = '当前任务';
     this.taskGoal = '';
     if (!keepLocalEvents) {
       this.goalSubject = undefined;
@@ -245,7 +247,7 @@ export class ProgressPipeline {
     }
     if ((this.summaryMode === 'flash' || selected) && this.narrator && excerpt) {
       this.refine({
-        item:{attempt, text:redactString(excerpt).slice(0,3000), taskGoal:this.title},
+        item:{attempt, text:redactString(excerpt).slice(0,3000), taskGoal:this.liveCategory},
         decision:{activity:{value:activity},intent:{value:narratorIntent},novel:true,updateKind:'milestone'},
         update:{...update,novel:true,updateKind:'milestone'},
       }, this.generation);
@@ -474,7 +476,8 @@ export class ProgressPipeline {
         this.goalSubject = localSubject(goal);
         this.taskGoal = this.usesLocalFilter() ? '' : goal;
         this.goalSeq = Number.isSafeInteger(event.seq)?event.seq:null;
-        this.title = this.usesLocalFilter() ? localTitle(goal) : goal.slice(0,80);
+        this.liveCategory = localTitle(goal);
+        this.title = this.usesLocalFilter() ? this.liveCategory : goal.slice(0,80);
         this.changed();
       }
     }
@@ -880,7 +883,7 @@ export class ProgressPipeline {
       : activeTool ? `正在调用 ${activeTool.name}${activeTool.object ? '：'+activeTool.object : ''}` :
       latest ? latest.cancelled ? '本次尝试已中断' : latest.text :
       this.busy ? '正在整理任务进度' : '正在分析任务');
-    return { presentation:'stage-summary-v3',sessionId:this.sessionId,turn:this.turn, modeVersion:1,flashLimit:this.flashLimit, summaryMode:this.summaryMode,appearance:this.appearance,summaryAppearance:this.summaryAppearance,showStatusBar:this.showStatusBar,flowDirection:this.flowDirection,outputPolicy:{...this.outputPolicy},title:this.title,goalSeq:this.goalSeq,
+    return { presentation:'stage-summary-v3',sessionId:this.sessionId,turn:this.turn, modeVersion:2,defaultJev:this.summaryMode==='opencode',flashLimit:this.flashLimit, summaryMode:this.summaryMode,appearance:this.appearance,summaryAppearance:this.summaryAppearance,showStatusBar:this.showStatusBar,flowDirection:this.flowDirection,outputPolicy:{...this.outputPolicy},title:this.title,goalSeq:this.goalSeq,
       running:this.running, busy:this.busy||this.decisionPending||this.refinements.size>0,
       decisionUsage:this.screening.snapshot(),decisionFallback:this.decisionFallback,
       pending:this.queue.length, pendingReports:this.reports.pending.size,

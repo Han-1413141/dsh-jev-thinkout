@@ -148,7 +148,7 @@ test('host does not return or persist provider keys, even if an old session is s
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jev-decision-'));
   const endpoints=new Map(),cleanup=[];
   const connection={fetch:{register:route=>endpoints.set(route.path,route)}};
-  const ctx={llm:{},on:()=>{},provide:()=>{},effect:f=>cleanup.push(f()),
+  const ctx={llm:{prepareCall(){throw Error('unexpected call');}},on:()=>{},provide:()=>{},effect:f=>cleanup.push(f()),
     inject:(_names,fn)=>fn({get:name=>name==='connection'?connection:undefined})};
   t.after(()=>{cleanup.forEach(f=>f());fs.rmSync(dir,{recursive:true,force:true});});
   await apply(ctx,{storageDir:dir,outputPolicy:{frequency:'more'}});
@@ -163,6 +163,8 @@ test('host does not return or persist provider keys, even if an old session is s
   const first=await rpc('state',{});
   assert.equal(first.value.state,null);
   assert.equal(first.value.flashLimit,8);
+  assert.equal(first.value.summaryMode,'opencode');
+  assert.ok((await rpc('mode',{mode:'local'})).ok);
   await rpc('policy',{policy:{frequency:'less',strictness:'strict',worth:.8}});
   const display=await rpc('policy',{policy:{detail:'detail'}});
   assert.equal(display.value.state.outputPolicy.detail,'detail');
