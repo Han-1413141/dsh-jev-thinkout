@@ -1,4 +1,6 @@
+import { combinedDecisionUsage } from './screening.js';
 import { pluginDirectory } from './credentials.js';
+import { createDecisionRouter, isDecisionMode } from './decisions.js';
 import { JevClient } from './jev-client.js';
 import { ProgressPipeline, MODES, usesJeV } from './pipeline.js';
 import path from 'node:path';
@@ -11,7 +13,7 @@ import { createCostIntegration } from './cost-integration.js';
 import { createKeyManager } from './key-manager.js';
 
 export const name = 'dsh-jev-progress';
-export const version = '0.6.0';
+export const version = '0.7.0';
 export const inject = ['llm'];
 
 export async function apply(ctx, config = {}) {
@@ -28,6 +30,7 @@ export async function apply(ctx, config = {}) {
     const saved=ledger.add(record);
     billing.submit(record.sessionId,kind,saved);pipeline.changed();
   };
+  const decisions = createDecisionRouter();
   const client = new JevClient({ timeoutMs:10000,
     onUsage:record=>recordUsage('jev-decision',record) });
   let credentialService;
@@ -87,11 +90,11 @@ export async function apply(ctx, config = {}) {
   const get = id => {
     if (!sessions.has(id)) {
       if (sessions.size >= maxSessions) {
-        const old = [...sessions].find(([,s])=>!s.running && !s.busy && !s.refinements.size);
+        const old = [...sessions].find(([,s])=>!s.running && !s.busy && !s.decisionPending && !s.refinements.size);
         if (!old) return null;
         old[1].dispose(); sessions.delete(old[0]); routes.delete(old[0]);
       }
-      const pipeline=new ProgressPipeline({sessionId:id,client,translator,narrator,summaryMode,appearance,summaryAppearance,showStatusBar,flowDirection,outputPolicy:config.outputPolicy,onChange:state=>store.schedule(state)});
+      const pipeline=new ProgressPipeline({sessionId:id,client,decisions,translator,narrator,summaryMode,appearance,summaryAppearance,showStatusBar,flowDirection,outputPolicy:config.outputPolicy,onChange:state=>store.schedule(state)});
       pipeline.restore(store.read(id));
       sessions.set(id,pipeline);
       for(const record of pipeline.jevUsage.state.records)billing.submit(id,'jev-decision',record);
@@ -191,7 +194,7 @@ export async function apply(ctx, config = {}) {
     };
     const currentMode = id => sessions.get(id)?.summaryMode ?? 'local';
     const result=(id,state)=>({
-      version,enabled,translatorAvailable:!!translator,flashAvailable:!!narrator,configured:!!client.apiKey,connection:keys.status(),billingIntegration:billing.status(),summaryMode:currentMode(id),appearance:state?.appearance??appearance,summaryAppearance:state?.summaryAppearance??summaryAppearance,showStatusBar:state?.showStatusBar??showStatusBar,flowDirection:state?.flowDirection??flowDirection,
+      version,enabled,decisionProviders:decisions.status(),translatorAvailable:!!translator,flashAvailable:!!narrator,configured:!!client.apiKey,connection:keys.status(),billingIntegration:billing.status(),summaryMode:currentMode(id),appearance:state?.appearance??appearance,summaryAppearance:state?.summaryAppearance??summaryAppearance,showStatusBar:state?.showStatusBar??showStatusBar,flowDirection:state?.flowDirection??flowDirection,
       observation:routes.get(id)||'not_observed',
       state:visibleState(id,state),
     });
@@ -201,6 +204,7 @@ export async function apply(ctx, config = {}) {
         const states=new Map(store.readAll().map(state=>[state.sessionId,state]));
         for(const [id,pipeline]of sessions)states.set(id,pipeline.snapshot());
         overview={sessionId:envelope.payload.sessionId,title:'插件用量',summaryMode,appearance,summaryAppearance,showStatusBar:false,
+          decisionUsage:combinedDecisionUsage([...states.values()]),
           jevUsage:combineUsage([...states.values()].map(s=>s.jevUsage)),lightUsage:combineUsage([...states.values()].map(s=>s.lightUsage)),
           retainedSessions:states.size,graph:{nodes:[],relations:[],tasks:[]},messages:[]};overviewUntil=Date.now()+5000;
       }
@@ -214,6 +218,23 @@ export async function apply(ctx, config = {}) {
         graph:{nodes:[],relations:[],tasks:[]},messages:[],running:false,busy:false,stats:{}};
       return Response.json({type:'server-response',rpcId:envelope.rpcId,
         result:{ok:true,value:result(id,state)}});
+    });
+    register('jev-progress/provider-key',async envelope=>{
+      const {sessionId:id,provider,accountId,key}=envelope.payload;
+      let answer;
+      try {
+        if(!isDecisionMode(provider)) throw Object.assign(Error(),{code:'invalid_provider'});
+        // A key has process-wide scope. Don't transfer the user's existing
+        // consent to another account without first stopping that mode.
+        if ([...sessions.values()].some(p=>p.summaryMode===provider)) throw Object.assign(Error(),{code:'provider_busy'});
+        decisions.add(provider,{accountId,key});
+        answer={ok:true,value:result(id,sessions.get(id)?.snapshot()??store.read(id))};
+      } catch (error) {
+        const code=['invalid_provider','invalid_account_id','invalid_provider_key','provider_busy'].includes(error.code)
+          ? error.code : 'provider_key_failed';
+        answer={ok:false,error:{code}};
+      }
+      return Response.json({type:'server-response',rpcId:envelope.rpcId,result:answer});
     });
     for(const method of ['import-key','check-key'])register(`jev-progress/${method}`,async envelope=>{
       try {
@@ -235,9 +256,10 @@ export async function apply(ctx, config = {}) {
       const pipeline=get(id);
       if(!pipeline)return Response.json({type:'server-response',rpcId:envelope.rpcId,
         result:{ok:false,error:{code:'jev_sessions_busy'}}});
-      const error = usesJeV(mode) && !client.apiKey ? 'missing_key'
+      const error = mode === 'clef' && !decisions.status().clef.configured ? 'missing_key'
+        : usesJeV(mode) && !client.apiKey ? 'missing_key'
         : mode === 'native' && !translator ? 'translator_unavailable'
-        : ['light','flash'].includes(mode) && !narrator ? 'narrator_unavailable' : null;
+        : (['light','flash'].includes(mode) || isDecisionMode(mode)) && !narrator ? 'narrator_unavailable' : null;
       if (error) return Response.json({type:'server-response',rpcId:envelope.rpcId,
         result:{ok:false,error:{code:error}}});
       if (pipeline.summaryMode !== mode) beforeHeader.delete(pipeline);
@@ -287,5 +309,5 @@ export async function apply(ctx, config = {}) {
   });
   const service = { sessions, client, get, snapshot:id=>sessions.get(id)?.snapshot() ?? null };
   ctx.provide('jevProgress',service);
-  ctx.effect(()=>()=>{ billing.dispose();for(const session of sessions.values()) {store.schedule(session.snapshot());session.dispose();} store.flush();sessions.clear();routes.clear(); });
+  ctx.effect(()=>()=>{ billing.dispose();for(const session of sessions.values()) {store.schedule(session.snapshot());session.dispose();} decisions.dispose();store.flush();sessions.clear();routes.clear(); });
 }

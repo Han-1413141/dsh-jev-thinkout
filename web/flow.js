@@ -25,7 +25,15 @@ export function mountTaskFlow(holder,{phase,status,onMetrics=()=>{}}={}){
     if(item.children?.length){const children=el('div','jev-flow-detail-children');for(const child of item.children){const button=el('button','',child.title+' · '+(status[child.status]||'进展记录'));button.type='button';button.onclick=()=>showDetail(child,trigger);children.append(button);}detail.append(children);}
     if(!item.parentId){const links=model.edges.filter(e=>e.from===item.id||e.to===item.id);if(links.length){const relations=el('div','jev-flow-detail-relations');for(const edge of links)for(const link of edge.links||[]){const row=el('p','jev-flow-relation'),kind=el('span','jev-flow-relation-kind');kind.innerHTML=uiIcon(edge.type==='parallel'?'parallel':edge.type==='revise'?'revise':'next');kind.append(doc.createTextNode(edge.type==='parallel'?'并行':edge.type==='revise'?'修订':'串行'));row.append(el('span','',link.fromTitle),kind,el('span','',link.toTitle));relations.append(row);}detail.append(relations);}}
     const list=el('ol','jev-flow-timeline');
-    for(const record of records){const row=el('li',''),time=el('span','jev-flow-event-meta',(phase[record.phase]||'工作进展')+' · '+(status[record.intent==='active' && item.status==='recorded' ? 'recorded' : record.intent] || '进展记录'));row.append(time,el('p','',record.summary||record.text));list.append(row);}
+    for (const record of records) {
+      const row = el('li','');
+      const intent = record.intent === 'active' && item.status === 'recorded' ? 'recorded' : record.intent;
+      const metadata = [phase[record.phase] || '工作进展', status[intent] || '进展记录'];
+      if (record.summaryMode === 'clef') metadata.push('Cloudflare Clef Flash 筛选');
+      if (record.summaryMode === 'opencode') metadata.push('OpenCode Jev 1.13 Free 筛选');
+      row.append(el('span','jev-flow-event-meta',metadata.join(' · ')),el('p','',record.summary || record.text));
+      list.append(row);
+    }
     if(!records.length)detail.append(el('p','jev-flow-no-history','这项任务还没有新的进展记录。'));else detail.append(list);
     close.focus();
   }

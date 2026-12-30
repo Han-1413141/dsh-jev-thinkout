@@ -10,12 +10,12 @@
 
 上图使用虚构的读书会预算题，开启了可选的 Flash 转述。默认的本机模式只用预设词表概括动作和主题，无法还原具体数字、判断或结论。
 
-## 安装 0.6.0 维护版
+## 安装 0.7.0 维护版
 
 本仓库是社区插件 `dsh-jev-thinkout`，安装包和插件标识为 `dsh-jev-progress`。本版面向 DSH `0.4.0-rc.2` 和 `0.4.1-alpha.1`，支持官方 DeepSeek Flash 和 Pro 渠道。请使用对应版本的 DSH CLI，在安装包所在目录执行。
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-progress-0.6.0.tgz
+dsh plugin --profile desktop add ./dsh-jev-progress-0.7.0.tgz
 ```
 
 Web 版将 `desktop` 改为 `web`。重启目标宿主，打开新会话，启用思考并发送一条任务。维护版可直接安装本地包，也可以从源码运行 `npm run build` 和 `npm pack`。公开仓库和 npm 上的发布版本以实际发布记录为准。
@@ -24,7 +24,7 @@ Web 版将 `desktop` 改为 `web`。重启目标宿主，打开新会话，启�
 
 - **读进展**　输入框上方的单行进度显示当前活动。点击左侧回看历史，点击“流程”查看各轮记录和工作项。没有可靠关系时只展示记录。
 - **看转述**　聊天会自动显示提炼后的任务活动。回复结束后，点击“JeV · 进展与阶段小结”展开。没有匹配到具体内容时可能只有简短状态。
-- **选来源**　点击调节图标进入“进度来源”。本机识别适合日常使用。需要更具体的转述，可选择“本机 + Flash 转述”，由当前 DeepSeek 渠道另行计费。主回复使用 Pro 时，辅助转述仍使用 Flash。该模式无需 JeV Key。
+- **选来源**　点击调节图标进入“进度来源”。本机识别适合日常使用。需要自然语言转述可选择“本机 + Flash 转述”。也可选 Cloudflare Clef Flash 或 OpenCode Jev 1.13 Free 做筛选。两项都用 DeepSeek Flash 转述，另行计费，即使主回复使用 Pro 也一样。
 - **调界面**　在“显示”中切换小结标识、进度外观和流程方向。在“连接与用量”查看辅助调用。隐藏进度条不会停止已经开启的联网处理。
 
 ## 隐私与费用
@@ -33,7 +33,18 @@ Web 版将 `desktop` 改为 `web`。重启目标宿主，打开新会话，启�
 
 可选的 Flash 转述会向当前 DeepSeek 渠道发送筛选后的片段和必要的近期上下文。默认每轮最多 4 次辅助请求，可改成 2 次或 8 次。[DeepSeek 官方价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)按时段和用量计算。
 
-可选的 JeV 模式使用 [System Duo](https://app.vllm-sr.ai/docs/decisions) 筛选任务目标、思考片段及部分工具信息。其[免费额度](https://app.vllm-sr.ai/docs/limits)仅适用于符合[服务条款](https://app.vllm-sr.ai/terms)的成年用户进行非商业研究和评估。[隐私政策](https://app.vllm-sr.ai/privacy)说明会记录请求和响应，可用于训练和公开脱敏数据。JeV 还可以接入 Flash 摘要或 DSH 原生翻译，这两项会额外发送选中内容。请勿对敏感任务启用联网选项。
+### 两种新筛选服务
+
+| 选择 | 使用条件 | 内容处理 |
+| --- | --- | --- |
+| [Cloudflare Clef Flash](https://developers.cloudflare.com/workers-ai/models/clef-flash/) | 需 Account ID 和有权限的 Workers AI Token。[每日免费额度](https://developers.cloudflare.com/workers-ai/platform/pricing/)与其他模型共享 | [标准无状态推理承诺零留存](https://developers.cloudflare.com/workers-ai/platform/data-usage/)，存在法律例外，可留运营元数据 |
+| [OpenCode Jev 1.13 Free](https://opencode.ai/docs/console/models/) | 可先不填 Key，限时免费，地区和额度可能受限 | [普通推理不保存提示词](https://opencode.ai/legal/privacy-policy)，仍转给上游执行。插件只请求免费型号 |
+
+选中服务并确认后，插件把后续候选片段逐段发给这一家。会先过滤代码块、过长行和常见敏感信息，但无法保证清除所有私密内容。选中的片段、任务类别和近期小结还会发给当前 DeepSeek 渠道，其留存政策单独适用。默认每轮最多筛选 8 次、转述 4 次。任何一步失败即切回本机，除非你重新启用，不会换一家重发。操作和权限见[使用指南](docs/user-guide.md)。
+
+### 旧版 System Duo
+
+旧版选项使用 [System Duo](https://app.vllm-sr.ai/docs/decisions) 筛选任务目标、思考片段及部分工具信息。其[免费额度](https://app.vllm-sr.ai/docs/limits)仅适用于符合[服务条款](https://app.vllm-sr.ai/terms)的成年用户进行非商业研究和评估。[隐私政策](https://app.vllm-sr.ai/privacy)说明会记录请求和响应，可用于训练和公开脱敏数据。JeV 还可以接入 Flash 摘要或 DSH 原生翻译，这两项会额外发送选中内容。请勿对敏感任务启用联网选项。
 
 ## 文档与开发
 

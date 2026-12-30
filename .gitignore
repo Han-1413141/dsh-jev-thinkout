@@ -22,5 +22,7 @@ coverage/
 /scripts/*
 !/scripts/build-client.mjs
 !/scripts/release-check.mjs
+!/scripts/compare-decisions.mjs
 
 /*.tgz
+/.cloudflare/

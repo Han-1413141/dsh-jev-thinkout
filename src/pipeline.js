@@ -1,3 +1,5 @@
+import { Screening } from './screening.js';
+import { isDecisionMode } from './decisions.js';
 import { randomUUID } from 'node:crypto';
 import { localRecap, localSubject, localTitle, localTool, localTopic } from './local-progress.js';
 import { LineSegmenter } from './core/line-segmenter.js';
@@ -18,9 +20,10 @@ const TOOL_ACTIVITIES={read:'research',grep:'research',glob:'research',write:'pr
 export function statusLine(text,intent) {
   if(!/[\u3400-\u9fff]/.test(text))return text;
   let line=text.replace(/^(?:我|我们)(?:现在)?/,'').replace(/[。.!！]+$/,'').trim();
+  if (['planned','active'].includes(intent) && /^拟(?:核查|检查|验证|复核)/.test(line)) return line;
   if(intent==='planned') {
-    line=line.replace(/^下一步(?:是)?/,'');
-    if(!/规划|计划|准备|梳理|安排|构思|拟定/.test(line))line=`规划：${line}`;
+    line=line.replace(/^下一步(?:是)?/,'').replace(/^正在/,'');
+    if(!/规划|计划|准备|梳理|安排|构思|拟定|明确|制定|评估|考虑/.test(line))line='准备'+line;
   }
   if(['active','planned'].includes(intent)&&!/^正在/.test(line))line=`正在${line}`;
   return line;
@@ -33,11 +36,11 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
   signal.addEventListener('abort', abort, { once:true });
 });
 
-export const MODES = Object.freeze(['local', 'flash', 'jev', 'light', 'native']);
+export const MODES = Object.freeze(['local', 'clef', 'opencode', 'flash', 'jev', 'light', 'native']);
 export const usesJeV = mode => ['jev','light','native'].includes(mode);
 
 export class ProgressPipeline {
-  constructor({ sessionId, client, translator, narrator, summaryMode='local', appearance='whale', summaryAppearance='tagged', showStatusBar=true, flowDirection='horizontal', outputPolicy, onChange = () => {}, now = Date.now, maxNodes = 120 }) {
+  constructor({ sessionId, client, decisions, translator, narrator, summaryMode='local', appearance='whale', summaryAppearance='tagged', showStatusBar=true, flowDirection='horizontal', outputPolicy, onChange = () => {}, now = Date.now, maxNodes = 120 }) {
     Object.assign(this, { sessionId, client, translator, narrator, onChange, now, provider:'deepseek-official' });
     this.summaryMode=MODES.includes(summaryMode)?summaryMode:'local';
     this.appearance=['orbit','whale','native','none'].includes(appearance)?appearance:'whale';
@@ -81,6 +84,8 @@ export class ProgressPipeline {
     this.previousExcerpt = '';
     this.turn = null;
     this.localStatus = '';
+    this.decisionFallback = '';
+    this.screening = new Screening(this,decisions);
     this.localTopics = new Set();
     this.lightCalls = 0;
     this.lastPublicMessage = '';
@@ -89,6 +94,7 @@ export class ProgressPipeline {
     this.disposed = false;
   }
 
+  get decisionPending() {return this.screening.running;}
   get messages() {return this.reports.messages;}
   get flashLimit() { return {less:2,standard:4,more:8}[this.outputPolicy.frequency] ?? 4; }
   setRunning(running) { this.running = running; this.lastActivity = this.now(); if(!running&&!this.busy)this.reports.flush(true);this.changed(); }
@@ -113,6 +119,7 @@ export class ProgressPipeline {
     // Display history survives reload; permission to send content never does.
     if(['orbit','whale','native','none'].includes(state.appearance))this.appearance=state.appearance;
     if(state.outputPolicy)this.outputPolicy=normalizeOutputPolicy(state.outputPolicy);
+    this.screening.restore(state.decisionUsage);
     this.lightUsage.restore(state.lightUsage);
     this.jevUsage.restore(state.jevUsage);
     if(['tagged','plain'].includes(state.summaryAppearance))this.summaryAppearance=state.summaryAppearance;
@@ -126,18 +133,20 @@ export class ProgressPipeline {
   setOutputPolicy(policy) {this.outputPolicy=normalizeOutputPolicy(policy);this.changed();}
   setSummaryMode(mode) {
     if(!MODES.includes(mode))throw Error('invalid_summary_mode');
-    if(this.summaryMode===mode)return;
+    if(this.summaryMode===mode){
+      if(this.decisionFallback){this.decisionFallback='';this.changed();}
+      return;
+    }
     const open = [...this.attempts.entries()].filter(([, a]) => !a.committed && !a.controller.signal.aborted);
-    // Discard the unfinished line when changing modes, including its suffix.
-    // Carry only the private-key and code-fence flags across the boundary.
+    // Keep an incomplete line strictly for delimiter detection. Neither
+    // half is eligible for transmission after a change of permission.
     const blocks = [...this.segmenters.entries()];
     this.cancelPending(false);
     for (const [key, attempt] of open) {
       const next = { ...attempt, controller:new AbortController(), observed:false };
       this.attempts.set(key, next);
       for (const [id, block] of blocks) if (block.attempt === attempt) {
-        this.segmenters.set(id, { ...block, attempt:next, skip:block.skip || !!block.segmenter.pending,
-          segmenter:new LineSegmenter({ maxLineLength:16000 }) });
+        this.segmenters.set(id, { ...block, attempt:next, skip:block.skip || !!block.segmenter.pending });
       }
     }
     this.localStatus = '';
@@ -145,9 +154,11 @@ export class ProgressPipeline {
     this.previousExcerpt = '';
     this.lastPublicMessage = '';
     this.evidence = [];
-    this.tools.clear();
+    const keepLocalEvents = isDecisionMode(this.summaryMode) && mode==='local';
+    if (!keepLocalEvents) this.tools.clear();
     this.issue = null;
     this.summaryMode = mode;
+    this.decisionFallback = '';
     // History remains visible. No prompt, task, prior node or summary is
     // eligible as service context across a change of processing permission.
     this.contextId = randomUUID();
@@ -155,8 +166,10 @@ export class ProgressPipeline {
     this.reports.latest.clear();
     this.title = localTitle(this.taskGoal);
     this.taskGoal = '';
-    this.goalSubject = undefined;
-    this.graph.tasks = [];
+    if (!keepLocalEvents) {
+      this.goalSubject = undefined;
+      this.graph.tasks = [];
+    }
     this.changed();
   }
   setAppearance(appearance) {
@@ -177,29 +190,29 @@ export class ProgressPipeline {
   }
 
   // Local filtering and optional Flash rewriting have separate permissions.
-  observeLocal(activity, text, { attempt, at = this.now(), subject, excerpt, blockIndex, sourceOffset } = {}) {
+  observeLocal(activity, text, { attempt, at = this.now(), subject, excerpt, blockIndex, sourceOffset, selected, intent='active', narratorIntent=intent } = {}) {
     const turn = attempt?.turn ?? this.turn;
     const phase = ACTIVITY_PHASES[activity] ?? ({compare:'plan', search:'research', command:'implement'})[activity] ?? 'understand';
     this.localStatus = text;
-    if (this.localTopics.has(activity)) return;
+    if (!selected && this.localTopics.has(activity)) return;
     // The introductory focus already describes this subject. Keep the
     // independent review slot available for a genuinely different subject.
     if (activity === 'review' && this.localTopics.has('focus') && subject === this.goalSubject) return;
     this.localTopics.add(activity);
     const update = {
-      activity, phase, text, subject, turn, goalSeq:this.goalSeq, intent:'active',
+      activity, phase, text, subject, turn, goalSeq:this.goalSeq, intent, summaryMode:selected,
       step:attempt?.step, attemptId:attempt?.id, sourceAt:at, at:this.now(),
       relation:'unrelated', local:true, contextId:this.contextId, blockIndex, sourceOffset,
     };
     if (this.reports.has(update)) return;
     const { node } = this.graph.apply({
-      ok:true, phase:{value:phase}, intent:{value:'active'},
+      ok:true, phase:{value:phase}, intent:{value:intent},
       relation:{value:'unrelated'}, sentence:{text},
     });
     if (!node) return;
     const stored = this.graph.nodes.at(-1);
     Object.assign(stored, { turn, goalSeq:this.goalSeq, activity, contextId:this.contextId,
-      attemptId:update.attemptId, step:update.step, local:true });
+      attemptId:update.attemptId, step:update.step, local:true, summaryMode:selected });
     this.lastNodeId = node.id;
     update.nodeId = node.id;
     this.reports.offer([update]);
@@ -210,10 +223,10 @@ export class ProgressPipeline {
     if (recap) {
       this.reports.publishSummary({ ...update, summary:recap, updateKind:'milestone' });
     }
-    if (this.summaryMode === 'flash' && this.narrator && excerpt) {
+    if ((this.summaryMode === 'flash' || selected) && this.narrator && excerpt) {
       this.refine({
         item:{attempt, text:redactString(excerpt).slice(0,3000), taskGoal:this.title},
-        decision:{activity:{value:activity},intent:{value:'active'},novel:true,updateKind:'milestone'},
+        decision:{activity:{value:activity},intent:{value:narratorIntent},novel:true,updateKind:'milestone'},
         update:{...update,novel:true,updateKind:'milestone'},
       }, this.generation);
     }
@@ -275,8 +288,16 @@ export class ProgressPipeline {
   acceptSegment(block, segment, at) {
     // Redact complete logical lines. Sending arbitrary fragments separately
     // could split a credential from its prefix or lose a trailing negation.
+    const fence = !block.overflow && /^\s*(```+|~{3,})/.exec(segment.text);
+    if (fence) {
+      const marker=fence[1];
+      if (!block.fence) block.fence=marker;
+      else if (marker[0]===block.fence[0] && marker.length>=block.fence.length &&
+          segment.complete && !segment.text.slice(fence[0].length).trim()) block.fence=null;
+    }
     if (segment.overflow) {
       if (!block.skip) this.stats.oversized++;
+      block.overflow=true;
       block.skip = true;
     }
     if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(segment.text)) block.privateKey = true;
@@ -284,15 +305,15 @@ export class ProgressPipeline {
     if (/-----END [A-Z0-9 ]*PRIVATE KEY-----/.test(segment.text)) block.privateKey = false;
     if (segment.complete) {
       block.offset+=segment.text.length+1;
-      const fence = /^\s*(```|~~~)/.exec(segment.text);
-      if (fence) block.fence = block.fence ? null : fence[1];
+      block.overflow=false;
       const code = block.fence || fence || /^\s*(?:import\s|export\s|const\s|let\s|var\s|function\s|class\s|return[;\s]|[{}[\]]\s*[,;]?\s*$)/.test(segment.text);
       if (!block.skip && !privateKey && !code) {
         if (this.usesLocalFilter()) {
           const topic = localTopic(segment.text, this.goalSubject);
           const source = { attempt:block.attempt, at, subject:topic?.subject, excerpt:segment.text,
             blockIndex:block.index, sourceOffset:block.offset };
-          if (topic) this.observeLocal(topic.activity, topic.text, source);
+          if (isDecisionMode(this.summaryMode)) this.screening.offer(source);
+          else if (topic) this.observeLocal(topic.activity, topic.text, source);
           else if (segment.text.trim().length >= 16) {
             // A short observation may omit the subject. Reuse only the goal's
             // vocabulary label so an empty rewrite still leaves a safe recap.
@@ -343,6 +364,7 @@ export class ProgressPipeline {
   }
 
   cancelAttempt(attempt, invalidate) {
+    this.screening.cancelAttempt(attempt);
     attempt.controller.abort();
     this.lastText = '';
     this.previousExcerpt = '';
@@ -368,6 +390,7 @@ export class ProgressPipeline {
 
   cancelPending(invalidate = false) {
     this.generation++;
+    this.screening.reset();
     for(const entry of this.refinements.values())entry.controller.abort();
     this.activeBatch?.controller.abort();
     for (const attempt of this.attempts.values()) this.cancelAttempt(attempt, invalidate && !attempt.committed);
@@ -392,6 +415,7 @@ export class ProgressPipeline {
       this.localTopics.clear();
       this.localStatus = '';
       this.lightCalls = 0;
+      this.screening.count=0;
       this.tools.clear();
       this.issue = null;
       this.running = true;
@@ -488,6 +512,8 @@ export class ProgressPipeline {
       if (['aborted','cancelled','canceled','error'].includes(reason)) {
         this.cancelPending(true);
         this.issue = reason === 'error' ? '本轮执行出错' : '本轮任务已停止';
+      } else if(reason==='completed' && isDecisionMode(this.summaryMode)) {
+        this.screening.finish();
       } else if(reason==='completed'&&!this.usesLocalFilter()&&this.lastPublicMessage) {
         this.finalReconciliation={text:this.lastPublicMessage,turn:this.turn,goalSeq:this.goalSeq};
         void this.drain();
@@ -745,18 +771,24 @@ export class ProgressPipeline {
         if(signal.aborted||generation!==this.generation||this.refinements.get(key)!==entry)return;
         const latest=this.reports.latest.get(activityKey);
         if(!latest)return;
-        const currentStatus=latest.intent===update.intent&&(latest.sourceAt??0)<=(update.sourceAt??0);
+        const currentStatus=latest.intent===update.intent && (isDecisionMode(mode)
+          ? latest.nodeId===update.nodeId : (latest.sourceAt??0)<=(update.sourceAt??0));
         const node=this.graph.nodes.find(node=>node.id===update.nodeId);
-        const inconsistent = update.intent==='planned' && /^(?:已经?|完成|已确认)/.test(status);
+        const screened=isDecisionMode(mode);
+        const inconsistent = !screened && update.intent==='planned' && /^(?:已经?|完成|已确认)/.test(status);
         const text=update.refineStatus===false||!currentStatus?latest.text:
-          inconsistent ? update.text : statusLine(status,update.intent);
+          inconsistent ? update.text : screened ? statusLine(status,'observation') : statusLine(status,decision.intent.value);
         if(node&&!node.cancelled&&node.intent===update.intent&&currentStatus) {
           node.text=text;node.summaryMode=mode;if(summary)node.summary=summary;
         }
-        if(mode==='light'||mode==='flash')this.stats.narrated++;
-        this.reports.refine({...update,text,summary,workItem:written?.workItem??'',summaryMode:mode,refineStatus:update.refineStatus!==false&&currentStatus});
+        if(mode==='light'||mode==='flash'||isDecisionMode(mode))this.stats.narrated++;
+        if (currentStatus && update.nodeId===this.lastNodeId && update.local) this.localStatus=text;
+        this.reports.refine({...update,text,summary,workItem:written?.workItem??'',summaryMode:mode,rewritten:!!written,refineStatus:update.refineStatus!==false&&currentStatus});
       } catch(error) {
-        if(!signal.aborted)this.stats.narratorFallbacks++;
+        if(!signal.aborted) {
+          this.stats.narratorFallbacks++;
+          if (isDecisionMode(mode) && generation===this.generation) this.screening.fallback('no_flash');
+        }
       } finally {
         if(this.refinements.get(key)===entry)this.refinements.delete(key);
         this.changed();
@@ -803,7 +835,7 @@ export class ProgressPipeline {
     const latest = graph.nodes.find(node=>node.id===this.lastNodeId && !node.cancelled && node.turn===this.turn);
     const activeTool = [...this.tools.values()].at(-1);
     const message = this.issue || (!this.running
-      ? this.busy || this.refinements.size ? '本轮已结束，正在整理进度'
+      ? this.busy || this.decisionPending || this.refinements.size ? '本轮已结束，正在整理进度'
         : this.turn != null ? '本轮已结束' : '等待任务开始'
       : activeTool?.local ? activeTool.text
       : this.usesLocalFilter() ? this.localStatus || '正在分析任务'
@@ -811,7 +843,8 @@ export class ProgressPipeline {
       latest ? latest.cancelled ? '本次尝试已中断' : latest.text :
       this.busy ? '正在整理任务进度' : '正在分析任务');
     return { presentation:'stage-summary-v3',sessionId:this.sessionId,turn:this.turn, modeVersion:1,flashLimit:this.flashLimit, summaryMode:this.summaryMode,appearance:this.appearance,summaryAppearance:this.summaryAppearance,showStatusBar:this.showStatusBar,flowDirection:this.flowDirection,outputPolicy:{...this.outputPolicy},title:this.title,goalSeq:this.goalSeq,
-      running:this.running, busy:this.busy||this.refinements.size>0,
+      running:this.running, busy:this.busy||this.decisionPending||this.refinements.size>0,
+      decisionUsage:this.screening.snapshot(),decisionFallback:this.decisionFallback,
       pending:this.queue.length, pendingReports:this.reports.pending.size,
       issue:this.issue, lastActivity:this.lastActivity, lastProgress:this.lastProgress, message, graph,
       latestPhase:latest?PHASE_LABELS[latest.phase]:'等待进展', latestIntent:latest?INTENT_LABELS[latest.intent]:'',
@@ -824,7 +857,7 @@ export class ProgressPipeline {
 
   async settle({ timeoutMs = 30000 } = {}) {
     const start = Date.now();
-    while (!this.disposed && (this.busy || this.queue.length || this.refinements.size)) {
+    while (!this.disposed && (this.busy || this.decisionPending || this.queue.length || this.refinements.size)) {
       if (Date.now()-start >= timeoutMs) throw Error('progress_settle_timeout');
       await new Promise(resolve=>setTimeout(resolve,20));
     }

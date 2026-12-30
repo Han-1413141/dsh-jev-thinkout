@@ -185,6 +185,12 @@ export function projectProgress(payload, { sessionId = '' } = {}) {
         (state.turn==null||String(node.turn)===String(state.turn))&&
         (state.goalSeq==null||node.goalSeq===state.goalSeq)&&['active','planned'].includes(node.intent),
     };
+    if (message.kind==='stage_summary' && node.local) {
+      // Older display caches have no rewritten flag. In 0.6 only the
+      // returned Flash recap had the flash summaryMode on a local record.
+      const rewritten=node.rewritten ?? (node.summaryMode==='flash');
+      message.summarySource=rewritten?'Flash':'本机';
+    }
     const duplicate = positions.get(id);
     if (duplicate === undefined) {
       positions.set(id, result.messages.length);
@@ -376,7 +382,7 @@ function updateMessageElement(parts, message) {
   parts.nativeTag.hidden=appearance!=='native'||message.kind!=='progress';
   setText(parts.text, message.text);
   const meta = {task_summary:'任务摘要',plan_summary:'方案',progress:'进展转述',stage_summary:'阶段小结'}[message.kind]??'';
-  setText(parts.meta, meta);
+  setText(parts.meta, message.summarySource ? meta+' · '+message.summarySource : meta);
   parts.meta.hidden = meta === '';
   const clock = chatClock(message.time);
   setText(parts.time, clock);

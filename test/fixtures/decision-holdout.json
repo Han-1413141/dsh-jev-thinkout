@@ -1,0 +1,134 @@
+[
+  {
+    "id": "ferry-rules",
+    "scenario": "骑行过江",
+    "taskGoal": "查清周末哪些轮渡允许自行车上船",
+    "text": "我打算先查轮渡公司的周末班次公告和乘船须知，看看各条航线对自行车有什么限制。",
+    "activities": [
+      "research"
+    ],
+    "display": true,
+    "intent": "planned"
+  },
+  {
+    "id": "kiln-stream",
+    "scenario": "陶窑温度监控",
+    "taskGoal": "把窑炉采集器的实时温度接入车间看板",
+    "text": "我正在把采集器的数据流接到看板上，按窑炉编号将每路读数送到对应的温度曲线。",
+    "activities": [
+      "integrate"
+    ],
+    "display": true,
+    "intent": "active"
+  },
+  {
+    "id": "puppet-opening",
+    "scenario": "木偶剧片头",
+    "taskGoal": "给木偶登台的镜头设计动作节奏",
+    "text": "片头的出场动画已经调好了。幕布拉到一半时木偶先探头，等掌声响起再跳到台前鞠躬。",
+    "activities": [
+      "animation_design"
+    ],
+    "display": true,
+    "intent": "reported_done"
+  },
+  {
+    "id": "bakery-lease",
+    "scenario": "烘焙教室租赁",
+    "taskGoal": "核实房东是否按合同退足了押金",
+    "text": "合同附件里缺了双方签字的设备扣款清单，暂时没法核实退回的押金金额是否正确。",
+    "activities": [
+      "verify"
+    ],
+    "display": true,
+    "intent": "blocked"
+  },
+  {
+    "id": "podcast-chapters",
+    "scenario": "播客章节导航",
+    "taskGoal": "支持听众在播放时跳转到下一章",
+    "text": "下一步我会给播放器加一个跳到下一章的按钮，播到最后一章时就把按钮禁用。",
+    "activities": [
+      "implement"
+    ],
+    "display": true,
+    "intent": "planned"
+  },
+  {
+    "id": "orchard-poster",
+    "scenario": "果园采摘季海报",
+    "taskGoal": "设计一张突出采摘体验的亲子活动海报",
+    "text": "我正在重新安排海报的构图，让孩子伸手摘梨的画面占据前景，沿着树枝的走向排活动标题。",
+    "activities": [
+      "visual_design"
+    ],
+    "display": true,
+    "intent": "active"
+  },
+  {
+    "id": "parcel-locker",
+    "scenario": "快递柜空格统计",
+    "taskGoal": "修复检修中的柜格仍计入可用数量的问题",
+    "text": "空格统计的错误已经修复。我在计数时排除了检修中的柜格，维修结束后它们才会重新计入。",
+    "activities": [
+      "fix"
+    ],
+    "display": true,
+    "intent": "reported_done"
+  },
+  {
+    "id": "seed-packet",
+    "scenario": "社区种子交换",
+    "taskGoal": "给参加交换的居民写一份留种说明",
+    "text": "我正在写番茄留种的操作指南，分步骤说明怎么取籽、晾干，以及装袋后要标注哪些信息。",
+    "activities": [
+      "document"
+    ],
+    "display": true,
+    "intent": "active"
+  },
+  {
+    "id": "choir-handoff",
+    "scenario": "合唱团分声部练习",
+    "taskGoal": "把练习伴奏交给各声部领队",
+    "text": "伴奏文件都已备齐，但领队提供的收件链接过期了，暂时没法把文件交给他们。",
+    "activities": [
+      "deliver"
+    ],
+    "display": true,
+    "intent": "blocked"
+  },
+  {
+    "id": "curtain-size",
+    "scenario": "客厅窗帘定制",
+    "taskGoal": "整理客厅两扇窗的窗帘订购单",
+    "text": "南窗的净宽是一米八，窗台离地九十厘米，东窗的净宽是一米二。",
+    "activities": [
+      "none"
+    ],
+    "display": false,
+    "intent": null
+  },
+  {
+    "id": "sensor-bits",
+    "scenario": "土壤湿度记录",
+    "taskGoal": "编写传感器数据解析程序",
+    "text": "报文的前两个字节是设备编号，接下来两个字节是湿度值，低字节在前。",
+    "activities": [
+      "none"
+    ],
+    "display": false,
+    "intent": null
+  },
+  {
+    "id": "kite-tail",
+    "scenario": "风筝节纪念章",
+    "taskGoal": "绘制以燕子风筝为主题的纪念章图案",
+    "text": "燕子尾羽外侧是靛蓝色，内侧是湖蓝色，尾尖上还有两道细白纹。",
+    "activities": [
+      "none"
+    ],
+    "display": false,
+    "intent": null
+  }
+]

@@ -21,6 +21,11 @@ export class ProgressReports {
   has(update) {
     const previous=this.latest.get(this.key(update));
     if(!previous)return false;
+    // Tools and earlier paragraphs can share the same activity. A fresh,
+    // screened observation may refine that row without adding a new row.
+    if (update.local && update.summaryMode && update.attemptId &&
+        (previous.attemptId!==update.attemptId || previous.blockIndex!==update.blockIndex ||
+         previous.sourceOffset!==update.sourceOffset)) return false;
     if(update.intent==='planned'&&previous.intent!=='planned')return true;
     if(previous.intent==='reported_done'&&update.intent==='active'&&update.relation!=='revise')return true;
     if(update.relation==='revise'&&update.novel&&update.step!==previous.step)return false;
@@ -73,10 +78,10 @@ export class ProgressReports {
         (previous.sourceAt ?? 0) - (update.sourceAt ?? 0);
       // A later local placeholder must not displace a successful rewrite
       // when the call limit was reached or another rewrite failed.
-      const quality = value => Number(value.local && value.summaryMode === 'flash');
+      const quality = value => Number(value.local && value.rewritten === true);
       if (quality(previous) > quality(update) || (quality(previous) === quality(update) && order > 0)) return;
     }
-    const report={id:previous?.id??`recap-${++this.sequence}`,kind,text,phase:update.phase,local:update.local===true,contextId:update.contextId,summaryMode:update.summaryMode,
+    const report={id:previous?.id??`recap-${++this.sequence}`,kind,text,phase:update.phase,local:update.local===true,contextId:update.contextId,summaryMode:update.summaryMode,rewritten:update.rewritten===true,
       nodeId:update.nodeId,previousNodeId:update.previousNodeId,relation:update.relation,taskId:update.taskId,activity:update.activity,intent:update.intent,workItem:update.workItem??'',
       turn:update.turn,step:update.step,goalSeq:update.goalSeq,at:this.now(),sourceAt:update.sourceAt,
       attemptId:update.attemptId,blockIndex:update.blockIndex,sourceOffset:update.sourceOffset};

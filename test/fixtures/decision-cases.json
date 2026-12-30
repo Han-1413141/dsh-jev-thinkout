@@ -1,0 +1,134 @@
+[
+  {
+    "id": "cart-retry",
+    "scenario": "购物车重复加购",
+    "taskGoal": "解决网络卡顿时购物车数量翻倍的问题",
+    "text": "加购请求超时后，重试会把同一件商品再加一次。现在服务端会按请求编号去重，同一次加购只计一次。",
+    "activities": [
+      "fix"
+    ],
+    "display": true,
+    "intent": "reported_done"
+  },
+  {
+    "id": "shift-roster",
+    "scenario": "展会志愿者排班",
+    "taskGoal": "按志愿者的空闲时段制作两天的值班表",
+    "text": "两天的班次已经排进了同一个工作簿，每天一张表。周日下午接待处还缺一人，表里给这个空缺留了位置。",
+    "activities": [
+      "produce_files"
+    ],
+    "display": true,
+    "intent": "reported_done"
+  },
+  {
+    "id": "map-key",
+    "scenario": "场馆导览图",
+    "taskGoal": "制作一张方便观众找到展厅和服务台的导览图",
+    "text": "图例里的圆点直径是 6 像素，旁边留了 4 像素的空隙。",
+    "activities": [
+      "none"
+    ],
+    "display": false,
+    "intent": null
+  },
+  {
+    "id": "event-budget",
+    "scenario": "读书会经费",
+    "taskGoal": "核对读书会的费用是否超过三千元预算",
+    "text": "把场地和印刷报价逐项对过后，确认原表漏算了周末的场地附加费。补计这笔费用后总额是 3180 元，超出预算 180 元。",
+    "activities": [
+      "verify"
+    ],
+    "display": true,
+    "intent": "reported_done"
+  },
+  {
+    "id": "archive-move",
+    "scenario": "社团相册迁移",
+    "taskGoal": "把历年相册迁到新空间并保留照片说明",
+    "text": "迁移还没开始。准备先挑一个小相册试迁，核对照片和说明是否一一对应，再按年份分批迁移其余相册。",
+    "activities": [
+      "plan"
+    ],
+    "display": true,
+    "intent": "planned"
+  },
+  {
+    "id": "exhibit-guide",
+    "scenario": "展览资料整理",
+    "taskGoal": "从公开馆藏资料中整理一份展品年代索引",
+    "text": "查阅馆藏目录时发现，旧版条目只列了入藏时间，新版图录才有作品的创作年代。",
+    "activities": [
+      "research"
+    ],
+    "display": true,
+    "intent": "reported_done"
+  },
+  {
+    "id": "photo-batch",
+    "scenario": "相册缩略图",
+    "taskGoal": "为相册批量生成缩略图",
+    "text": "每批的数量参数是 32，序号从 0 开始。",
+    "activities": [
+      "none"
+    ],
+    "display": false,
+    "intent": null
+  },
+  {
+    "id": "pickup-screen",
+    "scenario": "取餐叫号屏",
+    "taskGoal": "让顾客从远处也能看清哪些餐已经做好",
+    "text": "叫号屏改成了左右两栏，左侧突出刚出餐的号码，右侧保留之前还没取走的号码。等候中的订单移到了底部。",
+    "activities": [
+      "visual_design"
+    ],
+    "display": true,
+    "intent": "reported_done"
+  },
+  {
+    "id": "audio-tool",
+    "scenario": "讲座录音转写",
+    "taskGoal": "把讲座录音转成带时间戳的文字稿",
+    "text": "本机的转写工具启动失败，提示缺少中文语音模型。录音还没能开始转写。",
+    "activities": [
+      "environment"
+    ],
+    "display": true,
+    "intent": "blocked"
+  },
+  {
+    "id": "library-search",
+    "scenario": "图书借阅查询",
+    "taskGoal": "让读者可以只看当前能借到的书",
+    "text": "图书搜索页已经加上了“仅看可借”选项，勾选后会自动过滤掉所有复本都已借出的书。",
+    "activities": [
+      "implement"
+    ],
+    "display": true,
+    "intent": "reported_done"
+  },
+  {
+    "id": "market-list",
+    "scenario": "市集摊位名录",
+    "taskGoal": "按区域整理市集摊位名录并导出打印版",
+    "text": "表头是浅灰色，摊位号那一列的文字居中。",
+    "activities": [
+      "none"
+    ],
+    "display": false,
+    "intent": null
+  },
+  {
+    "id": "desk-manual",
+    "scenario": "前台交接手册",
+    "taskGoal": "给新值班员补一份设备借还操作说明",
+    "text": "手册里已经写清了借出和归还时分别要登记哪些信息，还补了设备损坏时的报修步骤。",
+    "activities": [
+      "document"
+    ],
+    "display": true,
+    "intent": "reported_done"
+  }
+]

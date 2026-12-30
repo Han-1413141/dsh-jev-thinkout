@@ -21,7 +21,32 @@ export function progressHistory(state) {
   return [...entries.values()].sort((a,b)=>(a.sourceAt??a.at??0)-(b.sourceAt??b.at??0)).slice(-40);
 }
 
-export function mountProgress(container, { load, onSnapshot, setMode, setAppearance, setSummaryAppearance, setDisplay, setOutputPolicy, setFlowDirection, importKey, checkKey, page = false, expanded = false } = {}) {
+const decisionNames = {clef:'Cloudflare Clef Flash', opencode:'OpenCode Jev 1.13 Free'};
+
+/** Treat a missing capability as unavailable when a new client meets an older host. */
+export function decisionModeStatus(mode, providers, flashAvailable) {
+  if (!Object.hasOwn(decisionNames, mode)) return null;
+  const configured = providers?.[mode]?.configured;
+  const reason = typeof configured !== 'boolean' ? '请更新宿主侧插件后再使用此服务。'
+    : flashAvailable !== true ? '当前无法使用 DeepSeek Flash 转述，请检查渠道和摘要设置。' : '';
+  return {reason, needsKey:mode === 'clef' && !configured, configured:configured === true};
+}
+
+/** Read only the chosen service's fields. Never keep values in a draft or after a failed request. */
+export function takeProviderCredentials(provider, form) {
+  const account = form.querySelector('.jev-account');
+  const token = form.querySelector('.jev-token');
+  const openCodeKey = form.querySelector('.jev-opencode-key');
+  try {
+    if (provider === 'clef') return {provider, accountId:account.value.trim(), key:token.value.trim()};
+    if (provider === 'opencode') return {provider, accountId:'', key:openCodeKey.value.trim()};
+    return null;
+  } finally {
+    account.value = token.value = openCodeKey.value = '';
+  }
+}
+
+export function mountProgress(container, { load, onSnapshot, setMode, setAppearance, setSummaryAppearance, setDisplay, setOutputPolicy, setFlowDirection, importKey, checkKey, providerKey, page = false, expanded = false } = {}) {
   const phase = {understand:'理解需求',research:'查阅资料',plan:'制定方案',implement:'实现功能',verify:'验证结果',debug:'排查问题',deliver:'整理交付',other:'处理任务'};
   const status = {recorded:'已记录',planned:'准备开始',active:'进行中',reported_done:'已报告完成',blocked:'遇到阻碍',completed:'已验证完成',failed:'失败',canceled:'已取消'};
   const root = document.createElement('div'); root.className='jev';
@@ -35,15 +60,24 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   </nav>
   <div class="jev-setting-section jev-source">
     <label class="jev-setting-label">进度来源<select class="jev-mode" aria-label="进度来源">
-      <option value="local">本机识别</option><option value="flash">本机 + Flash 转述 · 计费</option><option value="jev">JeV 免费筛选</option>
-      <option value="light">JeV + Flash 摘要 · 计费</option><option value="native">JeV + 原生翻译</option>
+      <option value="local">本机识别</option>
+      <option value="flash">本机 + Flash 转述 · 计费</option>
+      <option value="clef">Cloudflare Clef Flash 筛选</option>
+      <option value="opencode">OpenCode Jev 1.13 Free 筛选</option>
+      <optgroup label="旧版 System Duo · 仅限成人非商用研究">
+        <option value="jev">旧版 System Duo 筛选</option>
+        <option value="light">旧版 System Duo + Flash 摘要 · 计费</option>
+        <option value="native">旧版 System Duo + 原生翻译</option>
+      </optgroup>
     </select></label>
+    <p class="jev-fallback" role="status"></p>
     <p class="jev-mode-note"></p>
+    <p class="jev-service-note"></p>
     <div class="jev-consent" hidden>
       <p>仅限年满 18 岁的用户进行非商业研究与评估。启用后，任务目标、思考片段和部分工具信息将发往 System Duo。服务方记录请求和响应，可用于训练并公开脱敏数据。请勿用于敏感或机密任务。</p>
       <p><a href="https://app.vllm-sr.ai/terms" target="_blank" rel="noopener noreferrer">使用条款</a>　<a href="https://app.vllm-sr.ai/privacy" target="_blank" rel="noopener noreferrer">隐私说明</a></p>
     </div>
-    <div class="jev-mode-actions"><button type="button" class="jev-apply-mode" hidden></button><button type="button" class="jev-configure" hidden>连接 JeV</button></div>
+    <div class="jev-mode-actions"><button type="button" class="jev-apply-mode" hidden></button><button type="button" class="jev-configure" hidden>配置凭据</button></div>
     <p class="jev-save-mode" role="status"></p>
     <div class="jev-local-note">本机识别只使用预设的阶段名称。主会话依旧由 DSH 按原设置处理。</div>
   </div>
@@ -53,17 +87,37 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   <div class="jev-setting-section"><label class="jev-setting-label">流程方向 <select class="jev-flow-direction-setting" aria-label="流程方向"><option value="horizontal">横向 · 从左到右</option><option value="vertical">竖向 · 从上到下</option></select></label><p class="jev-flow-direction-note" role="status">按会话保存，流程窗口也可直接切换。</p></div>
   <div class="jev-setting-section"><label class="jev-setting-label">进度外观 <select class="jev-appearance" aria-label="进度外观"><option value="whale">蓝色动态鲸尾</option><option value="orbit">动态思考</option><option value="native">原生思考标签</option><option value="none">纯文字 · 无标识</option></select></label><div class="jev-appearance-preview" data-jev-animate="true"></div><p class="jev-appearance-note" role="status">执行时播放，结束后静止</p></div>
   <div class="jev-setting-section"><label class="jev-display-label"><span>显示输入框上方的进度<small>关闭后仍可查看流程和设置</small></span><input class="jev-display-switch" type="checkbox" role="switch" aria-label="显示输入框上方的进度" checked></label><p class="jev-display-note" role="status"></p></div>
-  <div class="jev-setting-section"><h3>插件调用与费用</h3><div class="jev-usage"></div><p class="jev-usage-note"></p><p>原生翻译不发起轻量摘要调用。JeV 免费额度有限，Flash 金额为目录估算。</p></div>
-  <div class="jev-setting-section jev-key-section"><div class="jev-key-heading"><h3>JeV 连接</h3><span class="jev-key-state"></span></div>
-  <p>本机识别无需 Key。联网筛选使用 <a href="https://app.vllm-sr.ai/keys" target="_blank" rel="noopener noreferrer">System Duo 免费 Key</a>，旧版 JeV Key 可在此验证。</p>
-  <p>验证只检查 Key，不上传会话，也不会自动启用联网。<a href="https://app.vllm-sr.ai/docs/limits" target="_blank" rel="noopener noreferrer">查看免费限额</a></p>
-  <form class="jev-key-form"><label>JeV API Key<input class="jev-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 sk-vsr- 开头的 Key" aria-label="JeV API Key"></label><div><button class="jev-key-import" type="submit">验证并导入</button><button class="jev-key-check" type="button">检查连接</button></div></form><p class="jev-key-note" role="status">凭据保存在本机，供本机的 JeV 会话使用。</p></div></dialog>
+  <div class="jev-setting-section"><h3>插件调用与费用</h3><div class="jev-usage"></div><p class="jev-usage-note"></p><p>Flash 金额为目录估算。筛选服务的实际额度和费用以各服务商为准。</p></div>
+  <div class="jev-setting-section jev-key-section">
+    <label class="jev-setting-label">筛选服务<select class="jev-provider" aria-label="筛选服务">
+      <option value="clef">Cloudflare Clef Flash</option>
+      <option value="opencode">OpenCode Jev 1.13 Free</option>
+      <option value="legacy">旧版 System Duo</option>
+    </select></label>
+    <form class="jev-key-form jev-provider-form" autocomplete="off">
+      <p class="jev-provider-status"></p>
+      <div class="jev-clef-fields">
+        <label>Cloudflare Account ID<input class="jev-account" type="password" autocomplete="off" spellcheck="false" required></label>
+        <label>Cloudflare API Token（需 Workers AI 权限）<input class="jev-token" type="password" autocomplete="off" spellcheck="false" required></label>
+      </div>
+      <label class="jev-opencode-field" hidden>OpenCode API Key<input class="jev-opencode-key" type="password" autocomplete="off" spellcheck="false" required disabled></label>
+      <p>凭据仅存于本次 DSH 进程的内存，供选择该服务的会话使用。设置凭据不会自动开启联网。</p>
+      <div><button type="submit" class="jev-provider-save" disabled>暂存凭据</button></div>
+      <p class="jev-provider-result" role="status"></p>
+    </form>
+    <div class="jev-legacy" hidden>
+      <div class="jev-key-heading"><h3>旧版 System Duo</h3><span class="jev-key-state"></span></div>
+      <p>仅限年满 18 岁的用户进行非商业研究与评估。服务方记录请求和响应。<a href="https://app.vllm-sr.ai/keys" target="_blank" rel="noopener noreferrer">申请 System Duo Key</a></p>
+      <p>验证只检查 Key，不上传会话，也不会自动启用联网。<a href="https://app.vllm-sr.ai/docs/limits" target="_blank" rel="noopener noreferrer">查看免费限额</a></p>
+      <form class="jev-key-form"><label>System Duo API Key<input class="jev-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 sk-vsr- 开头的 Key" aria-label="System Duo API Key"></label><div><button class="jev-key-import" type="submit">验证并导入</button><button class="jev-key-check" type="button">检查连接</button></div></form><p class="jev-key-note" role="status">凭据保存在本机，供本机选择旧版 System Duo 的会话使用。</p>
+    </div>
+  </div></dialog>
   <dialog class="jev-dialog jev-flow-dialog" aria-label="任务流程"><header><div><h2>任务流程</h2><p class="jev-subtitle"></p></div><button class="jev-close" aria-label="关闭流程图">${uiIcon('close')}</button></header>
   <div class="jev-toolbar"><span class="jev-live"></span><select class="jev-turn" aria-label="选择任务轮次"></select><select class="jev-branch" aria-label="任务或功能分支"><option value="all">全部任务与分支</option></select><select class="jev-flow-direction" aria-label="流程排列方向"><option value="horizontal">横向流程</option><option value="vertical">竖向流程</option></select><span class="jev-caption"><i class="jev-legend-serial"></i>串行 <i class="jev-legend-parallel"></i>并行 <i class="jev-legend-parent"></i>父子</span><div class="jev-flow-actions"><button class="jev-locate">定位当前</button><button class="jev-expand-all">展开全部</button><div class="jev-zoom-controls"><button class="jev-minus" aria-label="缩小">${uiIcon('minus')}</button><span class="jev-scale">100%</span><button class="jev-plus" aria-label="放大">${uiIcon('plus')}</button><button class="jev-fit">适应宽度</button></div></div></div>
   <div class="jev-main"><div class="jev-flow-host"></div></div>
   <footer><span>父任务包含子任务 · 点击节点查看进展</span><span class="jev-metrics"></span></footer></dialog>`;
   container.append(root);
-  if(page){root.classList.add('jev-plugin-page');root.querySelector('.jev-settings-dialog').setAttribute('open','');root.querySelector('.jev-settings-dialog h2').textContent='调用用量与 JeV 连接';root.querySelector('.jev-settings-dialog header p').textContent='汇总本机保留的会话';}
+  if(page){root.classList.add('jev-plugin-page');root.querySelector('.jev-settings-dialog').setAttribute('open','');root.querySelector('.jev-settings-dialog h2').textContent='调用用量与服务连接';root.querySelector('.jev-settings-dialog header p').textContent='汇总本机保留的会话';}
   const q=s=>root.querySelector(s), dialog=q('.jev-flow-dialog'), settings=q('.jev-settings-dialog');
   const sections = [...settings.querySelectorAll('.jev-setting-section')];
   for (const section of sections) {
@@ -71,13 +125,26 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
       section.matches('.jev-key-section') || section.querySelector('.jev-usage') ? 'usage' : 'view';
   }
   const panes = [...settings.querySelectorAll('[data-pane]')];
+  const providerSelect = q('.jev-provider'), providerForm = q('.jev-provider-form');
+  let decisionProviders, flashAvailable;
+  function clearCredentials() {
+    for (const input of settings.querySelectorAll('.jev-key-section input')) input.value = '';
+  }
   function showPane(name) {
+    clearCredentials();
     for (const button of panes) button.setAttribute('aria-pressed', String(button.dataset.pane===name));
     for (const section of sections) section.hidden = section.dataset.panel !== name;
     settings.scrollTop = 0;
   }
   settings.insertBefore(q('.jev-key-section'), q('.jev-usage').parentElement);
-  for (const button of panes) button.onclick = () => showPane(button.dataset.pane);
+  for (const button of panes) button.onclick = () => {
+    if (button.getAttribute('aria-pressed') === 'true') return;
+    showPane(button.dataset.pane);
+    if (button.dataset.pane === 'usage' && !keyBusy) {
+      const mode = modeDraft ?? selectedMode;
+      if (mode !== 'local' && mode !== 'flash') selectProvider(Object.hasOwn(decisionNames, mode) ? mode : 'legacy');
+    }
+  };
   showPane(page ? 'usage' : 'mode');
   const history = q('.jev-history'), historyButton = q('.jev-status-toggle');
   const toggleHistory = (close=!history.hidden) => {
@@ -131,23 +198,89 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   q('.jev-strictness').onchange=()=>{const p={...selectedPolicy,strictness:q('.jev-strictness').value};delete p.worth;delete p.significance;void savePolicy(p);};
   for(const key of ['novelty','worth','significance']){q('.jev-'+key).oninput=()=>q('.jev-'+key+'-value').textContent=Number(q('.jev-'+key).value).toFixed(key==='significance'?1:2);q('.jev-'+key).onchange=()=>void savePolicy({...selectedPolicy,[key]:Number(q('.jev-'+key).value)});}
   q('.jev-policy-reset').onclick=()=>void savePolicy({});showPolicy();
-  const keyErrors={invalid_key:'Key 格式不正确，请只粘贴 sk-vsr- 开头的 Key。',key_unauthorized:'Key 未通过验证，请重新复制有效的 Key。',key_inactive:'这个 Key 已失效，请在官网申请新 Key。',key_network_error:'暂时无法连接 JeV，请检查网络后重试。',key_rate_limited:'JeV 当前请求较多，请稍后重试。',key_save_failed:'未能保存 Key，请重试。',key_storage_unavailable:'当前环境暂不支持保存 Key，可配置 JEV_API_KEY 后使用。',key_service_error:'JeV 服务暂不可用，请稍后重试。',key_invalid_response:'JeV 返回了无法识别的连接信息。',key_busy:'正在处理连接，请稍候。'};
+  const keyErrors={invalid_key:'Key 格式不正确，请只粘贴 sk-vsr- 开头的 Key。',key_unauthorized:'Key 未通过验证，请重新复制有效的 Key。',key_inactive:'这个 Key 已失效，请在官网申请新 Key。',key_network_error:'暂时无法连接 System Duo，请检查网络后重试。',key_rate_limited:'System Duo 当前请求较多，请稍后重试。',key_save_failed:'未能保存 Key，请重试。',key_storage_unavailable:'当前环境暂不支持保存 Key，可配置 JEV_API_KEY 后使用。',key_service_error:'System Duo 服务暂不可用，请稍后重试。',key_invalid_response:'System Duo 返回了无法识别的连接信息。',key_busy:'正在处理连接，请稍候。'};
+  function refreshCredentials() {
+    const provider = providerSelect.value;
+    const isClef = provider === 'clef';
+    const status = decisionModeStatus(provider, decisionProviders, flashAvailable);
+    q('.jev-legacy').hidden = !!status;
+    providerForm.hidden = !status;
+    providerSelect.disabled = keyBusy;
+    q('.jev-clef-fields').hidden = !isClef;
+    q('.jev-opencode-field').hidden = isClef;
+    q('.jev-account').disabled = q('.jev-token').disabled = keyBusy || !isClef;
+    q('.jev-opencode-key').disabled = keyBusy || provider !== 'opencode';
+    q('.jev-key-import').disabled = keyBusy || !importKey || connectionStatus.writable === false;
+    q('.jev-key-check').disabled = keyBusy || !checkKey || !connectionStatus.configured;
+    if (!status) return;
+    const available = !!providerKey && typeof decisionProviders?.[provider]?.configured === 'boolean';
+    q('.jev-provider-status').textContent = !available ? '此版本不支持配置该服务，请更新插件。'
+      : status.configured ? '已配置凭据。填写新凭据可替换当前配置。'
+      : isClef ? '未配置。请填写同一账户的 ID 和 Token。'
+      : '无需 Key 即可尝试限时免费服务，也可以在此填写自己的 Key。';
+    q('.jev-provider-save').disabled = !available || keyBusy;
+    q('.jev-provider-save').textContent = status.configured ? '替换本次凭据' : '暂存凭据';
+  }
+  function selectProvider(provider) {
+    clearCredentials();
+    providerSelect.value = provider;
+    q('.jev-provider-result').textContent = '';
+    refreshCredentials();
+  }
+  providerSelect.onchange = () => selectProvider(providerSelect.value);
+  providerForm.onsubmit = async event => {
+    event.preventDefault();
+    const provider = providerSelect.value;
+    if (disposed || keyBusy || !providerKey || providerForm.hidden || q('.jev-provider-save').disabled) return;
+    const result = q('.jev-provider-result');
+    keyBusy = true;
+    refreshMode();
+    const version = ++requestVersion;
+    refreshCredentials();
+    result.textContent = '正在暂存凭据…';
+    try {
+      const value = await providerKey(takeProviderCredentials(provider, providerForm));
+      if (disposed) return;
+      const snapshot = page ? await load() : value;
+      if (disposed) return;
+      if (version === requestVersion) render(snapshot);
+      if (providerSelect.value !== provider) return;
+      result.textContent = value?.decisionProviders?.[provider]?.configured
+        ? '凭据已暂存，尚未验证。请在会话的「进度来源」中选择服务。'
+        : '未确认凭据状态，请重新检查配置。';
+    } catch (error) {
+      if (disposed || providerSelect.value !== provider) return;
+      const errors = {
+        invalid_provider_key:'凭据格式有误，请重新复制。',
+        invalid_account_id:'请填写有效的 Cloudflare Account ID。',
+        provider_busy:'请先在使用这项服务的会话中切回本机，等待当前请求结束后再重试。',
+      };
+      result.textContent = errors[error?.message] ?? '未能确认凭据状态，请检查配置后重试。';
+    } finally {
+      keyBusy = false;
+      if (!disposed) {refreshCredentials();refreshMode();}
+    }
+  };
+  refreshCredentials();
   async function keyAction(importing){
-    if(keyBusy)return;keyBusy=true;requestVersion++;
-    q('.jev-key-import').disabled=true;q('.jev-key-check').disabled=true;
+    if(disposed || keyBusy || providerSelect.value !== 'legacy')return;
+    keyBusy=true;requestVersion++;refreshMode();
+    refreshCredentials();
     q('.jev-key-note').textContent=importing?'正在验证并保存 Key…':'正在检查连接…';
     try{
-      const value=importing?await importKey(q('.jev-key-input').value):await checkKey();
+      const pending = importing ? importKey(q('.jev-key-input').value) : checkKey();
+      clearCredentials();
+      const value = await pending;
       if(disposed)return;q('.jev-key-input').value='';render(page?await load():value);
       q('.jev-key-note').textContent=importing?'Key 已保存。请在进度来源中选择是否启用。':'连接正常。';
       refreshMode();
     }catch(error){if(!disposed)q('.jev-key-note').textContent=keyErrors[error.message]??'操作未完成，请重试。';}
-    finally{keyBusy=false;if(!disposed){q('.jev-key-import').disabled=!importKey||connectionStatus.writable===false;q('.jev-key-check').disabled=!checkKey||!connectionStatus.configured;}}
+    finally{keyBusy=false;if(!disposed){refreshCredentials();refreshMode();}}
   }
-  q('.jev-key-form').onsubmit=event=>{event.preventDefault();void keyAction(true);};
+  q('.jev-legacy .jev-key-form').onsubmit=event=>{event.preventDefault();void keyAction(true);};
   q('.jev-key-check').onclick=()=>void keyAction(false);
   settings.addEventListener('close',()=>{
-    q('.jev-key-input').value='';modeDraft=null;q('.jev-save-mode').textContent='';
+    clearCredentials();modeDraft=null;q('.jev-save-mode').textContent='';
   });
   q('.jev-summary-appearance').disabled=!setSummaryAppearance;
   q('.jev-summary-appearance').onchange=async()=>{
@@ -220,54 +353,75 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   };
   const modeNotes = {
     local:'在本机按关键词转述进展并整理小结。插件不额外联网，不产生模型费用。',
-    flash:'在本机筛选后，将选中的思考片段和近期小结交给当前 DeepSeek 渠道生成转述。无需 JeV Key，Flash 另行计费。',
+    flash:'在本机筛选后，将选中的思考片段和近期小结交给当前 DeepSeek 渠道生成转述。Flash 另行计费。',
+    clef:'标准推理按 Cloudflare 官方条件零留存，免费配额与其他 Workers AI 调用共享。',
+    opencode:'限时免费，可无 Key 尝试。按 OpenCode 当前说明，普通请求不保存提示词，仍会转给上游处理。部分地区可能不可用。',
     jev:'System Duo 筛选任务阶段，使用固定中文描述。不调用额外的 DeepSeek 模型。',
     light:'System Duo 筛选后，另将候选片段交给 DeepSeek Flash 生成中文小结，按当前渠道计费。',
     native:'System Duo 筛选后，将选中片段交给 DSH 的必应或 Google 翻译，不调用 Flash 摘要。',
   };
   function refreshMode() {
     const mode = modeDraft ?? selectedMode;
-    const withJeV = ['jev','native','light'].includes(mode);
-    const withFlash = mode === 'light' || mode === 'flash';
-    const needsKey = withJeV && !connectionStatus.configured;
-    const reason = mode === 'native' && !canTranslate ? '请先启用 DSH 原生翻译插件。'
+    const decision = decisionModeStatus(mode, decisionProviders, flashAvailable);
+    const legacy = ['jev','native','light'].includes(mode);
+    const withFlash = !!decision || mode === 'light' || mode === 'flash';
+    const needsKey = decision ? decision.needsKey : legacy && !connectionStatus.configured;
+    const reason = decision ? decision.reason : mode === 'native' && !canTranslate ? '请先启用 DSH 原生翻译插件。'
       : withFlash && !canNarrate ? '当前配置已停用 Flash 摘要。' : '';
     q('.jev-mode').value = mode;
     q('.jev-mode').disabled = !setMode || modeSaving;
-    q('.jev-mode-note').textContent = reason || modeNotes[mode];
-    q('.jev-consent').hidden = !withJeV;
+    q('.jev-mode-note').textContent = reason || modeNotes[mode] +
+      (mode === 'opencode' && decision.configured ? ' 将使用已配置的 Key。' : '');
+    q('.jev-consent').hidden = !legacy;
+    q('.jev-service-note').textContent = decision && !reason
+      ? '后续符合长度等条件的片段会先遮盖常见敏感信息，再发给 ' + decisionNames[mode] +
+        '。筛选请求可使用宿主支持的 HTTPS 代理。选中片段、任务类别和近期小结交给 DeepSeek Flash 转述，另行计费，留存规则以该渠道为准。任一服务失败即退回本机。'
+      : '';
+    const fallback = selectedMode === 'local' && typeof current?.decisionFallback === 'string' && current.decisionFallback;
+    const warning = fallback ? (fallback.includes('本机') ? fallback : '本轮已退回本机。' + fallback) +
+      ' 如需联网，请重新选择服务并启用。' : '';
+    if (q('.jev-fallback').textContent !== warning) q('.jev-fallback').textContent = warning;
     q('.jev-local-note').textContent = mode === 'local'
       ? '主会话仍由 DSH 按原设置处理。进度记录仅保存在本机。'
-      : '仅本会话生效，插件重启或会话缓存释放后恢复本机识别。';
-    q('.jev-configure').hidden = !needsKey || !!reason;
+      : '仅当前会话生效。重启插件或释放会话缓存后恢复本机识别。';
+    q('.jev-configure').disabled = keyBusy || modeSaving;
+    q('.jev-configure').hidden = !!reason || (!needsKey && mode !== 'opencode');
+    q('.jev-configure').textContent = mode === 'clef' ? '配置 Cloudflare 凭据'
+      : mode === 'opencode' ? (decision.configured ? '管理 OpenCode Key' : '添加 Key（可选）') : '连接 System Duo';
     const apply = q('.jev-apply-mode');
     apply.hidden = !!reason || needsKey || mode === selectedMode;
-    apply.disabled = modeSaving;
+    apply.disabled = modeSaving || apply.hidden || (mode !== 'local' && keyBusy);
     apply.textContent = modeSaving ? '切换中…' : mode === 'local' ? '停止联网，切回本机'
-      : withFlash ? '启用联网和计费摘要' : '本会话启用联网';
+      : decision ? '启用联网和付费转述' : withFlash ? '启用联网和计费摘要' : '本会话启用联网';
     q('.jev-policy-section').style.display = selectedMode === 'local' || selectedMode !== mode ? 'none' : '';
-    q('.jev-strictness-label').hidden = mode === 'flash';
-    q('.jev-thresholds').hidden = mode === 'flash';
+    q('.jev-strictness-label').hidden = !!decision || mode === 'flash';
+    q('.jev-thresholds').hidden = !!decision || mode === 'flash';
     q('.jev-policy-section>p').textContent = withFlash
-      ? '每轮最多调用 Flash ' + (current?.flashLimit ?? 4) + ' 次，主会话用量另计。'
+      ? '每轮最多' + (decision ? '筛选 ' + 2*(current?.flashLimit ?? 4) + ' 次，' : '') +
+        '调用 Flash ' + (current?.flashLimit ?? 4) + ' 次，主会话用量另计。'
       : '只整理有新内容的进展。';
     q('.jev-settings-dialog header p').textContent = page ? '汇总本机保留的会话'
       : '当前会话 · ' + q('.jev-mode option[value="'+selectedMode+'"]').textContent;
   }
-  q('.jev-configure').onclick = () => {showPane('usage');q('.jev-key-input').focus();};
+  q('.jev-configure').onclick = () => {
+    const mode = modeDraft ?? selectedMode;
+    showPane('usage');
+    selectProvider(Object.hasOwn(decisionNames, mode) ? mode : 'legacy');
+    q(mode === 'clef' ? '.jev-account' : mode === 'opencode' ? '.jev-opencode-key' : '.jev-key-input').focus();
+  };
   q('.jev-mode').onchange = () => {
-    modeDraft = q('.jev-mode').value;
+    modeDraft = q('.jev-mode').value === selectedMode ? null : q('.jev-mode').value;
     q('.jev-save-mode').textContent='';
     refreshMode();
   };
   q('.jev-apply-mode').onclick = async () => {
-    if (modeSaving || !modeDraft || !setMode) return;
+    if (disposed || modeSaving || !modeDraft || !setMode || q('.jev-apply-mode').disabled) return;
     requestVersion++;modeSaving=true;refreshMode();
     try {
       const result = await setMode(modeDraft);
       if (disposed) return;
       modeDraft = null; modeSaving = false; render(result);
-      q('.jev-save-mode').textContent=selectedMode==='local'?'已切回本机，后续进度不会外发。':'已启用，仅处理后续内容。';
+      q('.jev-save-mode').textContent=current?.decisionFallback ? '' : selectedMode==='local'?'已切回本机，后续进度不会外发。':'已启用，仅处理后续内容。';
     } catch {
       if(!disposed)q('.jev-save-mode').textContent='切换失败，请检查连接与可用服务。';
     } finally {
@@ -310,7 +464,22 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   }
   function renderUsage() {
     const holder=q('.jev-usage');holder.replaceChildren();
-    for(const [name,usage,free] of [['JeV 判断',current?.jevUsage,true],['轻量摘要',current?.lightUsage,false]]){
+    for (const [mode, name] of Object.entries(decisionNames)) {
+      const usage = current?.decisionUsage?.[mode];
+      if (!usage?.calls && !usage?.failures) continue;
+      const card = text('div','jev-usage-card','');
+      card.append(text('h4','',name),
+        text('p','jev-usage-tokens',`${usage.calls ?? 0} 次 · 失败 ${usage.failures ?? 0} 次`),
+        text('p','jev-usage-outcomes',`已知输入 ${usage.inputTokens ?? 0} Token`));
+      if (usage.cancelled) card.append(text('p','jev-usage-outcomes','已取消 ' + usage.cancelled + ' 次'));
+      if (usage.missingUsage) card.append(text('p','jev-usage-outcomes',usage.missingUsage + ' 次未返回用量'));
+      if (Number.isFinite(usage.latencyMs)) {
+        card.append(text('p','jev-usage-outcomes',`最近耗时 ${usage.latencyMs} ms`));
+      }
+      holder.append(card);
+    }
+    for(const [name,usage,free] of [['旧版 System Duo',current?.jevUsage,true],['DeepSeek Flash',current?.lightUsage,false]]){
+      if (free && !usage?.calls && !connectionStatus.configured) continue;
       const card=text('div','jev-usage-card','');card.append(text('h4','',name));
       card.append(text('p','jev-usage-tokens',`${usage?.calls??0} 次 · 输入 ${usage?.inputTokens??0} · 缓存 ${(usage?.cacheReadTokens??0)+(usage?.cacheWriteTokens??0)} · 输出 ${usage?.outputTokens??0} Token`));
       const costs=Object.entries(usage?.costs??{}).map(([currency,cost])=>(currency==='CNY'?'¥':'$')+cost.low.toFixed(6)+(cost.high>cost.low?' ～ '+cost.high.toFixed(6):''));
@@ -326,9 +495,11 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
       : billingStatus.compatible?
       `已接入 dsh-cost-meter · ${billingStatus.pending?'有 '+billingStatus.pending+' 条记录等待同步':'调用归入当前会话，按用途分别记录'}`:
       billingStatus.connected?'本插件已记录用量，更新 dsh-cost-meter 后可同步新的辅助调用。':'本插件独立记录用量。安装兼容版 dsh-cost-meter 后可统一查看。';
+    if (current?.decisionUsage?.clef?.calls || current?.decisionUsage?.opencode?.calls)
+      q('.jev-usage-note').textContent+=' 同步范围仅含 Flash 与旧版 System Duo，两种新筛选服务单独统计。';
     q('.jev-key-state').textContent=connectionStatus.configured?(connectionStatus.checkedAt?'已验证':'已配置'):'未配置';
     q('.jev-key-state').dataset.connected=String(!!connectionStatus.configured);
-    if(!keyBusy){q('.jev-key-import').disabled=!importKey||connectionStatus.writable===false;q('.jev-key-check').disabled=!checkKey||!connectionStatus.configured;}
+    refreshCredentials();
   }
   function renderGraph(){
     if(!dialog.open||!current)return;
@@ -356,7 +527,9 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   function render(data) {
     onSnapshot?.(data);
     canTranslate = data?.translatorAvailable === true;
-    canNarrate = data?.flashAvailable !== false;
+    flashAvailable = data?.flashAvailable;
+    canNarrate = flashAvailable !== false;
+    decisionProviders = data?.decisionProviders;
     connectionStatus=data?.connection??connectionStatus;billingStatus=data?.billingIntegration??billingStatus;
     current=data?.state??data;
     if(!directionSaving){selectedFlowDirection=(current?.flowDirection??data?.flowDirection)==='vertical'?'vertical':'horizontal';flow.setDirection(selectedFlowDirection);for(const selector of ['.jev-flow-direction','.jev-flow-direction-setting'])q(selector).value=selectedFlowDirection;}
@@ -374,7 +547,12 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
       q('.jev-summary-appearance').value=selectedSummaryAppearance;
     }
     if(!modeSaving) {
-      selectedMode=current?.summaryMode??data?.summaryMode??'local';
+      const nextMode = current?.summaryMode ?? data?.summaryMode ?? 'local';
+      if (selectedMode !== nextMode) {
+        modeDraft = null;
+        q('.jev-save-mode').textContent = '';
+      }
+      selectedMode = nextMode;
       refreshMode();
     }
     const routeNote = {
@@ -384,7 +562,9 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
       sessions_busy:'活跃会话较多，请稍后再试',
     }[data?.enabled===false?'disabled':data?.observation];
     const ended = !current.running && current.turn != null;
-    const label = routeNote || current.issue ||
+    const fallbackLabel = selectedMode === 'local' && current.decisionFallback
+      ? '本轮已退回本机 · ' + (current.message || '重新选择服务可联网') : '';
+    const label = routeNote || fallbackLabel || current.issue ||
       (ended ? (current.busy?'本轮已结束，正在整理进度':'本轮已结束') :
         current.running ? current.message || '正在分析任务' :
           selectedMode === 'local' ? '本机识别 · 等待任务' : selectedMode === 'flash' ? 'Flash 转述 · 等待任务' : '联网筛选 · 等待任务');
@@ -392,7 +572,8 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     historyButton.setAttribute('aria-label',(history.hidden?'展开':'收起')+'进度历史，'+label);
     q('.jev-bar').dataset.jevAnimate=String(current.running===true && !routeNote);
     q('.jev-bar').dataset.network=String(selectedMode!=='local');
-    q('.jev-brand').textContent=selectedMode==='local'?'JeV':'JeV · 联网';
+    const serviceLabel={local:'JeV',flash:'JeV · Flash',opencode:'JeV · OpenCode',clef:'JeV · Clef'};
+    q('.jev-brand').textContent=serviceLabel[selectedMode] || 'JeV · 联网';
     renderHistory();renderUsage();
     q('.jev-subtitle').textContent=progressHistory(current).length ? '选择阶段或工作项查看记录' : '任务开始后在这里查看记录';
     const live=q('.jev-live'),liveIcon=current.running&&!current.issue?'dot':'circle';
@@ -420,5 +601,5 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   }
   container.ownerDocument.addEventListener('visibilitychange',visibilityChanged);
   void poll();if(expanded)open();
-  return { render, open, dispose(){disposed=true;clearTimeout(timer);container.ownerDocument.removeEventListener('visibilitychange',visibilityChanged);flow.dispose();dialog.close();settings.close();container.ownerDocument.removeEventListener('pointerdown',outside);root.remove();} };
+  return { render, open, dispose(){disposed=true;clearCredentials();clearTimeout(timer);container.ownerDocument.removeEventListener('visibilitychange',visibilityChanged);flow.dispose();dialog.close();settings.close();container.ownerDocument.removeEventListener('pointerdown',outside);root.remove();} };
 }

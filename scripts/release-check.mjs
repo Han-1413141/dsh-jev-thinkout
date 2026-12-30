@@ -15,7 +15,7 @@ const allowedDocs=new Set(['docs/user-guide.md','docs/architecture.md','docs/dev
 const allowedImages=new Set(['docs/images/jev-thinkout-progress.png','docs/images/dsh-native-response.png',
   'docs/images/thinkout-open.png','docs/images/thinkout-end.png']);
 const pngSignature=Buffer.from([137,80,78,71,13,10,26,10]);
-const allowedScripts=new Set(['scripts/build-client.mjs','scripts/release-check.mjs']);
+const allowedScripts=new Set(['scripts/build-client.mjs','scripts/release-check.mjs','scripts/compare-decisions.mjs']);
 const problems=[];
 for(const file of files){
   if(/(?:^|\/)(?:\.local|node_modules|pelican-[^/]+)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|\.(?:xml|pem|key|pfx|p12|tgz)$/i.test(file))problems.push(file+': private/generated path');

@@ -215,6 +215,21 @@ body[data-ds-dark-theme] :is(.jev,.jev-chat-thread){
 .jev-consent{margin:13px 0;padding:10px 12px;border:1px solid var(--jev-rule);border-radius:9px}
 .jev-consent p{margin:0}
 .jev-mode-actions button{margin:4px 0 0;padding:8px 14px;color:white;background:#405eda;border:0;border-radius:8px;font-size:13px}
+.jev-source .jev-fallback{padding:10px 12px;background:var(--jev-wash);color:var(--jev-fg);border-radius:8px;overflow-wrap:anywhere}
+.jev-mode-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.jev-mode-actions .jev-apply-mode:not([hidden])+.jev-configure{background:transparent;color:var(--jev-accent)}
+.jev-mode-actions button:disabled{opacity:.65;cursor:default}
+.jev-key-section .jev-legacy{margin-top:14px}
+.jev-key-section .jev-key-form label{font-size:12px;color:var(--jev-muted)}
+.jev-key-form>.jev-clef-fields{display:grid;gap:12px}
+.jev-key-form .jev-opencode-field{margin-top:10px}
+.jev-key-form .jev-provider-save{background:#405eda;border-color:#405eda;color:#fff}
+.jev-provider-form input{width:100%;min-width:0;padding:9px 11px;font:inherit;background:var(--jev-bg);color:var(--jev-fg);border:1px solid var(--jev-rule);border-radius:8px}
+.jev-provider-form .jev-provider-result{color:var(--jev-fg)}
+@media(max-width:460px){
+  .jev-source>.jev-setting-label{flex-direction:column;align-items:stretch}
+  .jev .jev-source .jev-mode{width:100%;max-width:100%}
+}
 .jev .jev-setting-section .jev-key-form{margin-top:14px}
 .jev .jev-dialog,.jev .jev-dialog header,.jev .jev-dialog footer,.jev .jev-dialog .jev-toolbar{background:var(--jev-bg);color:var(--jev-fg);border-color:var(--jev-rule)}
 .jev .jev-dialog header{padding:18px 22px 14px}

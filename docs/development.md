@@ -26,13 +26,13 @@ npm run build
 npm pack --pack-destination .
 ```
 
-然后安装生成的 `dsh-jev-progress-0.6.0.tgz`：
+然后安装生成的 `dsh-jev-progress-0.7.0.tgz`：
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-progress-0.6.0.tgz
+dsh plugin --profile desktop add ./dsh-jev-progress-0.7.0.tgz
 ```
 
-开发时可使用独立的 DSH profile，避免与日常配置混在一起。宿主读取 `cordis.patch.yml` 自动加载插件。只有 JeV + 原生翻译模式需要 DSH 原生翻译插件。
+开发时可使用独立的 DSH profile，避免与日常配置混在一起。宿主读取 `cordis.patch.yml` 自动加载插件。只有旧版 System Duo + 原生翻译模式需要 DSH 原生翻译插件。
 
 ## 默认配置
 
@@ -49,9 +49,20 @@ dsh plugin --profile desktop add ./dsh-jev-progress-0.6.0.tgz
     flowDirection: horizontal
 ```
 
-进度来源一律从 `local` 启动。仅允许从会话设置切换到 `flash`、`jev`、`light` 或 `native`。历史缓存和配置中的 `summaryMode` 不授予外发权限。`appearance` 可选 `whale`、`orbit`、`native`、`none`；`summaryAppearance` 可选 `plain`、`tagged`；`flowDirection` 可选 `horizontal`、`vertical`。这些是新会话默认值，已有会话优先恢复缓存中的选择。
+进度来源一律从 `local` 启动。仅允许从会话设置切换到 `clef`、`opencode`、`flash`、`jev`、`light` 或 `native`。历史缓存和配置中的 `summaryMode` 不授予外发权限。`appearance` 可选 `whale`、`orbit`、`native`、`none`；`summaryAppearance` 可选 `plain`、`tagged`；`flowDirection` 可选 `horizontal`、`vertical`。这些是新会话默认值，已有会话优先恢复缓存中的选择。
 
 `presets/visible.json` 与 `presets/hidden.json` 提供显示和隐藏底部进度的默认配置；`dsh-jev-progress/hidden` 导出默认隐藏入口。
+
+## 重复验证筛选效果
+
+源码附带两组各 12 条虚构中文样例。`cases` 用于选择展示阈值，`holdout` 用于独立验证。每次只测一家，按不同顺序请求三轮。下面的命令会把随仓库提供的样例发往对应服务，消耗额度或产生费用。请先确认测试文件及凭据来源。缺少 `--live` 时不会联网。
+
+```sh
+node scripts/compare-decisions.mjs clef holdout --live
+node scripts/compare-decisions.mjs opencode holdout --live
+```
+
+Cloudflare 使用正式 REST 地址，凭据要求见[使用指南](user-guide.md)。OpenCode 未设 `JEV_OPENCODE_API_KEY` 时匿名请求。脚本按行给出 JSON，每条含处理时间、活动、意图、展示判断及匹配结果。只统计筛选步骤，无 Flash 调用。按 `round` 和 `id` 配对比较，逐项区分请求成功、是否该展示、活动和有意义片段的意图。报告中位耗时及按最近秩计算的 P95。重复同一批样本可检验一致性，不能据此推断总体准确率或长期可用性。
 
 ## 提交范围
 

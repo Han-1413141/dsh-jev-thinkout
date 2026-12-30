@@ -56,6 +56,11 @@ return {inject:["connection","slots"],apply(ctx){
   const result=await connection.rpc.call('/api','jev-progress/flow-direction',{sessionId,direction});
   if(!result.ok)throw Error(result.error?.code||'jev_flow_direction_unavailable');return result.value;
  };
+ const providerKey=sessionId=>async ({provider,accountId,key})=>{
+  const result=await connection.rpc.call('/api','jev-progress/provider-key',{sessionId,provider,accountId,key});
+  if(!result.ok)throw Error(result.error?.code||'provider_key_failed');
+  return result.value;
+ };
  const importKey=sessionId=>async key=>{
   const result=await connection.rpc.call('/api','jev-progress/import-key',{sessionId,key});
   if(!result.ok)throw Error(result.error?.code||'key_save_failed');return result.value;
@@ -70,7 +75,7 @@ return {inject:["connection","slots"],apply(ctx){
    if(!matches||!ref.current)return;
    const sessionId='__jev_plugin__';
    const load=async()=>{const r=await connection.rpc.call('/api','jev-progress/overview',{sessionId});if(!r.ok)throw Error('jev_overview_unavailable');return r.value;};
-   const ui=mountProgress(ref.current,{load,page:true,importKey:importKey(sessionId),checkKey:checkKey(sessionId)});
+   const ui=mountProgress(ref.current,{load,page:true,providerKey:providerKey(sessionId),importKey:importKey(sessionId),checkKey:checkKey(sessionId)});
    return ()=>ui.dispose();
   },[matches]);
   return matches?React.createElement('section',{ref,'aria-label':'JeV 插件用量与连接'}):null;
@@ -87,7 +92,7 @@ return {inject:["connection","slots"],apply(ctx){
     setMode:setMode(sessionId),setAppearance:setAppearance(sessionId),
     setSummaryAppearance:setSummaryAppearance(sessionId),setDisplay:setDisplay(sessionId),
     setOutputPolicy:setOutputPolicy(sessionId),setFlowDirection:setFlowDirection(sessionId),
-    importKey:importKey(sessionId),checkKey:checkKey(sessionId)
+    providerKey:providerKey(sessionId),importKey:importKey(sessionId),checkKey:checkKey(sessionId)
    });
    return ()=>{chat.dispose();ui.dispose();};
   },[props.sessionId]);

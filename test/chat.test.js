@@ -206,3 +206,16 @@ test('a changed source time reorders a summary even if its contents are unchange
   assert.equal(after.messages[0].sourceAt, 200);
   assert.notEqual(before.messages[0], after.messages[0]);
 });
+
+test('recap source respects the rewrite flag and historical Flash display caches',()=>{
+  for (const [extra,source] of [
+    [{summaryMode:'flash'},'Flash'],
+    [{summaryMode:'flash',rewritten:false},'本机'],
+    [{summaryMode:'clef',rewritten:true},'Flash'],
+    [{summaryMode:'opencode',rewritten:false},'本机'],
+  ]) {
+    const row={id:'recap-1',kind:'stage_summary',step:1,turn:1,local:true,text:'已完成费用核对。',...extra};
+    const view=projectProgress(payload([],{messages:[row]}),{sessionId:'s1'});
+    assert.equal(view.messages[0].summarySource,source);
+  }
+});
