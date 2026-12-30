@@ -26,7 +26,7 @@ npm run build
 npm pack --pack-destination .
 ```
 
-然后安装生成的 `dsh-jev-progress-0.7.2.tgz`：
+用桌面版 CLI 安装前，先启动一次 DSH 以初始化配置，再完全退出应用。按[使用指南](user-guide.md)安装生成的 `dsh-jev-progress-0.7.2.tgz`。
 
 ```powershell
 dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz
@@ -74,7 +74,7 @@ Cloudflare 使用正式 REST 地址，凭据要求见[使用指南](user-guide.m
 
 1. 同步 `package.json` 与 `src/host.js` 的版本号，更新 `CHANGELOG.md` 和安装链接。
 2. 执行 `npm test`、`npm run build`、`npm run check:release`，检查安装包白名单。
-3. 提交、推送，等待 GitHub Actions 通过；确认远程检查对应当前提交。
+3. 提交、推送，等待 GitHub Actions 通过；确认远程检查对应当前提交。若 GitHub 因 Arm Mac 容量不足无法分配机器，可在同一提交上手动运行 CI，勾选 `intel_macos`，用标准 Intel Mac 运行相同的两组 Node 测试。发布时注明实际通过的平台。
 4. 创建对应版本标签和 GitHub Release，附上 `.tgz` 与 SHA-256 文件；将同一份 `.tgz` 发布到 npm。
 5. 从 Release 下载安装包并核对摘要与内容。
 

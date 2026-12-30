@@ -2,15 +2,25 @@
 
 ## 首次接入
 
-安装并重启 DSH 后，新建会话，在输入框上方点 JeV 右侧的调节图标。在“进度来源”里读完服务和费用说明后，点“本会话启用 Jev + 付费 Flash”。OpenCode Jev 1.13 Free 可免 Key 尝试，Flash 使用当前 DeepSeek 渠道，单独计费。看到“JeV · OpenCode”后发送下一条消息。启用成功表示已选择该模式，实际连接结果在首次请求时显示。遇到服务错误会自动切回本机。
+打开侧栏「插件 → 添加插件」，在「包名或地址」粘贴 `dsh-jev-progress@0.7.2` 并安装。也可以粘贴从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/tag/v0.7.2) 下载的 `.tgz` 文件在 DSH 所在电脑上的完整路径。远程 Web 用户建议使用包名。安装成功后，在「已安装」选择 `dsh-jev-progress`，打开「启用插件」。如果 DSH 提示重启，按提示操作。图形界面安装前无需退出应用。
+
+如果已有旧版，先确认安装来源和版本。桌面端提示第三方插件已安装时，可先记下需要保留的设置，按提示卸载旧版再安装新版。使用源码链接的开发者请直接更新原链接目录，避免覆盖本地修改。
+
+新建 Flash 或 Pro 会话并开启思考，在输入框上方点 JeV 右侧的调节图标。在“进度来源”里读完服务和费用说明后，点“本会话启用 Jev + 付费 Flash”。OpenCode Jev 1.13 Free 可免 Key 尝试，Flash 使用当前 DeepSeek 渠道，单独计费。看到“JeV · OpenCode”后发送下一条消息。启用成功表示已选择该模式，实际连接结果在首次请求时显示。遇到服务错误会自动切回本机。
 
 打开设置时如果没有快捷按钮，请确认在会话里使用，当前选择为“本机识别”，宿主和客户端均已升级，且 Flash 转述可用。升级后没看到 JeV 时，在桌面插件管理器确认已启用并重启。想用 Cloudflare 时，可在“进度来源”里选择 Clef Flash 并按提示配置凭据。
 
 仅要求验证方案时，插件会把明确的计划标成“正在规划验证步骤”等提示。模型的转述仍可能出错。请以实际测试记录为准。
 
-## 本地安装与试用
+## 命令行安装与试用
 
-下载维护版 `dsh-jev-progress-0.7.2.tgz`，保留安装包。在同一目录用目标 DeepSeek Harness 的 CLI 安装。
+只有使用桌面版命令行时，才需要先启动过一次 DSH 以初始化配置，并在运行命令前完全退出桌面应用。Web 用户将 `desktop` 换成 `web`。
+
+```powershell
+dsh plugin --profile desktop add dsh-jev-progress@0.7.2
+```
+
+也可以下载维护版 `dsh-jev-progress-0.7.2.tgz`，保留安装包。在同一目录用目标 DeepSeek Harness 的 CLI 安装。
 
 ```powershell
 dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz
@@ -95,7 +105,7 @@ dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz
 | 新服务自动切回本机 | 在进度来源查看原因。检查地区、配额和 Token 权限，确认后手动重新开启 |
 | 旧版 System Duo 限流或连接失败 | 可切回本机。检查 Key、网络和服务额度，勿在反馈里贴出凭据 |
 
-更新可用相同的 `add` 命令安装新包。卸载后重启宿主。本地缓存、已保存的密钥和宿主账本需要分别管理。
+通过命令行更新时，可用相同的 `add` 命令安装新包。卸载后重启宿主。本地缓存、已保存的密钥和宿主账本需要分别管理。
 
 ```powershell
 dsh plugin --profile desktop remove dsh-jev-progress

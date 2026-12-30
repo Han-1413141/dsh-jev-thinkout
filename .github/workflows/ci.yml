@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      intel_macos:
+        description: Use the standard Intel Mac runner when Arm runners are unavailable
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,7 +21,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - ${{ inputs.intel_macos && 'macos-26-intel' || 'macos-latest' }}
         node: [22, 24]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
