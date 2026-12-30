@@ -21,6 +21,7 @@ Do not infer incompletion from absence. When the current paragraph lists one cat
 Select only task-level actions and conclusions. Omit coordinates, dimensions, code, calculations, fine design choices and inner debate.
 Use ordinary task language. Omit tool names, field names and technical validation formats unless needed to explain an obstacle. For example describe record counts as record counts, not as publications or other code identifiers.
 publishedSummaries contains earlier public output. Omit their repeated facts and include only the new information. Never turn a routine intention into a milestone.
+Prefer a single sentence (under 60 Chinese characters). Describe the current stage and a useful new finding, never enumerate candidate answers or reveal the sequence of reasoning. Omit repeated constraints and partial lists.
 Do not repeat status in summary. If there is no meaningful new plan or recap, summary must be empty.`;
 
 /** Standalone native LLM call: no Agent, Session, history append, tools or context mutation. */

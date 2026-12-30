@@ -1,7 +1,17 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import os from 'node:os';
+import path from 'node:path';
 import { existsSync } from 'node:fs';
 const execute = promisify(execFile);
+
+export function pluginDirectory(home = process.env.DSH_HOME) {
+  const root = home?.trim();
+  const directory = root
+    ? path.resolve(root.replace(/^~(?=$|[\\/])/, () => os.homedir()))
+    : path.join(os.homedir(), '.dsh');
+  return path.join(directory, 'plugin-data', 'jev-progress');
+}
 
 export async function readApiKey(credentialFile) {
   if (process.env.JEV_API_KEY) return process.env.JEV_API_KEY.trim();

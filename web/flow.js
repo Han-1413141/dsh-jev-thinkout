@@ -25,7 +25,7 @@ export function mountTaskFlow(holder,{phase,status,onMetrics=()=>{}}={}){
     if(item.children?.length){const children=el('div','jev-flow-detail-children');for(const child of item.children){const button=el('button','',child.title+' · '+(status[child.status]||'进展记录'));button.type='button';button.onclick=()=>showDetail(child,trigger);children.append(button);}detail.append(children);}
     if(!item.parentId){const links=model.edges.filter(e=>e.from===item.id||e.to===item.id);if(links.length){const relations=el('div','jev-flow-detail-relations');for(const edge of links)for(const link of edge.links||[]){const row=el('p','jev-flow-relation'),kind=el('span','jev-flow-relation-kind');kind.innerHTML=uiIcon(edge.type==='parallel'?'parallel':edge.type==='revise'?'revise':'next');kind.append(doc.createTextNode(edge.type==='parallel'?'并行':edge.type==='revise'?'修订':'串行'));row.append(el('span','',link.fromTitle),kind,el('span','',link.toTitle));relations.append(row);}detail.append(relations);}}
     const list=el('ol','jev-flow-timeline');
-    for(const record of records){const row=el('li',''),time=el('span','jev-flow-event-meta',(phase[record.phase]||'工作进展')+' · '+(status[record.intent]||'进展记录'));row.append(time,el('p','',record.summary||record.text));list.append(row);}
+    for(const record of records){const row=el('li',''),time=el('span','jev-flow-event-meta',(phase[record.phase]||'工作进展')+' · '+(status[record.intent==='active' && item.status==='recorded' ? 'recorded' : record.intent] || '进展记录'));row.append(time,el('p','',record.summary||record.text));list.append(row);}
     if(!records.length)detail.append(el('p','jev-flow-no-history','这项任务还没有新的进展记录。'));else detail.append(list);
     close.focus();
   }
@@ -75,18 +75,30 @@ export function mountTaskFlow(holder,{phase,status,onMetrics=()=>{}}={}){
   function update(source,tasks,goal){
     input={source,tasks,goal};
     model=taskFlow(source,tasks);arrangement=arrangeFlow(model.groups,model.edges);
-    const next=JSON.stringify([model,goal,direction]);if(next===revision)return;revision=next;
+    const compact = !tasks.length && source.nodes.length > 0 && source.nodes.every(n=>n.local);
+    const next=JSON.stringify([model,goal,direction,compact]);if(next===revision)return;revision=next;
     const left=viewport.scrollLeft,top=viewport.scrollTop,focused=doc.activeElement;grids.length=0;body.replaceChildren();
     projectTitle.textContent=goal||'当前任务';projectTitle.title=goal||'当前任务';
-    projectCount.textContent=model.groups.filter(g=>['reported_done','completed'].includes(g.status)).length+' / '+model.groups.length+' 组已报告完成 · '+model.recordCount+' 条记录';
+    body.classList.toggle('jev-local-flow',compact);
+    if (compact) {
+      projectCount.textContent='进展记录 · '+model.recordCount+' 条记录';
+      project.style.minWidth='0';
+      model.leaves.forEach((item,index)=>{
+        const card=leafCard(item);
+        card.dataset.order = String(index+1).padStart(2,'0');
+        body.append(card);
+      });
+    } else {
+    projectCount.textContent=model.groups.length+' 组任务 · '+model.recordCount+' 条进展';
     appendBands(body,arrangement,group=>groupCard(group,direction==='horizontal'&&group.children.length<=2&&arrangement.bands.some(b=>b.columns.length>1&&!b.independent)),true,false,235);
-    project.style.minWidth=(direction==='vertical'?Math.max(620,...arrangement.bands.flatMap(b=>b.columns.flatMap(column=>column.map(component=>component.parallel?component.items.length*235+component.items.length*15+48:0)))):Math.max(0,...arrangement.bands.filter(b=>!b.independent).map(b=>b.columns.reduce((n,column)=>n+Math.max(235,...column.flatMap(component=>component.items.map(minimum))),0)+(b.columns.length-1)*44+48)))+'px';
+    project.style.minWidth=(direction==='vertical'?Math.max(0,...arrangement.bands.flatMap(b=>b.columns.flatMap(column=>column.map(component=>component.parallel?component.items.length*235+component.items.length*15+48:0)))):Math.max(0,...arrangement.bands.filter(b=>!b.independent).map(b=>b.columns.reduce((n,column)=>n+Math.max(235,...column.flatMap(component=>component.items.map(minimum))),0)+(b.columns.length-1)*44+48)))+'px';
     if(!model.groups.length)body.append(el('p','jev-flow-empty','开始任务后，新的工作进展会出现在这里。'));
+    }
     const groupIds=new Set(model.groups.map(g=>g.id)),leafIds=new Set(model.leaves.map(l=>l.id));
     for(const id of parents.keys())if(!groupIds.has(id)){parents.delete(id);collapsed.delete(id);}for(const id of cards.keys())if(!leafIds.has(id))cards.delete(id);
     if(selected){const item=model.groups.find(g=>g.id===selected)||model.leaves.find(l=>l.id===selected);if(item){const focus=doc.activeElement;showDetail(item);if(drawer.contains(focus))focus.focus();}else closeDetail();}
     viewport.scrollLeft=left;viewport.scrollTop=top;if(focused?.isConnected&&root.contains(focused))focused.focus({preventScroll:true});
-    onMetrics({groups:model.groups.length,leaves:model.leaves.length,records:model.recordCount,parallel:arrangement.parallelGroups.length+model.groups.reduce((n,g)=>n+arrangeFlow(g.children,g.edges).parallelGroups.length,0),relations:arrangement.edges.length+model.groups.reduce((n,g)=>n+g.edges.length,0)});
+    onMetrics({compact,groups:model.groups.length,leaves:model.leaves.length,records:model.recordCount,parallel:arrangement.parallelGroups.length+model.groups.reduce((n,g)=>n+arrangeFlow(g.children,g.edges).parallelGroups.length,0),relations:arrangement.edges.length+model.groups.reduce((n,g)=>n+g.edges.length,0)});
     schedule();
   }
   function draw(){

@@ -17,6 +17,8 @@ coverage/
 /docs/images/*
 !/docs/images/jev-thinkout-progress.png
 !/docs/images/dsh-native-response.png
+!/docs/images/thinkout-open.png
+!/docs/images/thinkout-end.png
 /scripts/*
 !/scripts/build-client.mjs
 !/scripts/release-check.mjs

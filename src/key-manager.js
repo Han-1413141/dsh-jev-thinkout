@@ -1,7 +1,7 @@
-import os from 'node:os';
+import { JEV_ORIGIN } from './core/questions.js';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
-import {readApiKey} from './credentials.js';
+import {pluginDirectory, readApiKey} from './credentials.js';
 
 const validKey=key=>typeof key==='string'&&/^sk-vsr-[A-Za-z0-9]{43}$/.test(key.trim());
 const failure=code=>Object.assign(new Error(code),{code});
@@ -19,18 +19,23 @@ function writeDpapi(file,key){
 
 /** Resolve native credentials first; the UI only receives availability metadata. */
 export function createKeyManager({client,getCredentials=()=>null,credentialFile,fetchImpl=fetch}={}) {
-  const file=credentialFile??path.join(os.homedir(),'.dsh','plugin-data','jev-progress','jev-key.xml');
+  const file=credentialFile??path.join(pluginDirectory(),'jev-key.xml');
   let source='none',checkedAt=null,lastError=null,quota=null,busy=false;
+  let revision = 0;
   async function initialize(){
+    const current = ++revision;
     let stored;
     try {stored=await getCredentials()?.resolve?.('JEV_API_KEY');}catch{}
-    if(stored?.value){client.apiKey=stored.value.trim();source='credentials';}
-    else {client.apiKey=await readApiKey(file);source=client.apiKey?(process.env.JEV_API_KEY?'environment':'encrypted-file'):'none';}
+    const key = typeof stored?.value === 'string' ? stored.value.trim() : '';
+    const resolved = key || await readApiKey(file);
+    if (current !== revision) return;
+    client.apiKey = resolved;
+    source = key ? 'credentials' : !resolved ? 'none' : process.env.JEV_API_KEY ? 'environment' : 'encrypted-file';
   }
   async function verify(key){
     if(!validKey(key))throw failure('invalid_key');
     let response;
-    try {response=await fetchImpl('https://decision.vllm-sr.ai/api/keys/self',{
+    try {response=await fetchImpl(JEV_ORIGIN + '/api/keys/self',{
       redirect:'error',headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(8000)});}catch{throw failure('key_network_error');}
     if(!response.ok){await response.body?.cancel();throw failure(response.status===401||response.status===403?'key_unauthorized':response.status===429?'key_rate_limited':'key_service_error');}
     let data;
@@ -57,7 +62,7 @@ export function createKeyManager({client,getCredentials=()=>null,credentialFile,
         if(typeof credentials?.set==='function'){await credentials.set('JEV_API_KEY',key);source='credentials';}
         else if(process.platform==='win32'){await writeDpapi(file,key);source='encrypted-file';}
         else throw failure('key_storage_unavailable');
-        client.apiKey=key;return this.status();
+        revision++;client.apiKey=key;return this.status();
       }catch(error){lastError=error.code??'key_save_failed';throw failure(lastError);}finally{busy=false;}
     },
   };

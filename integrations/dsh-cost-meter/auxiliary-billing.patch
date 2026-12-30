@@ -41,10 +41,10 @@ index 0000000..961d9b3
 +验证：`node test/auxiliary-usage.mjs`，已并入 `node test/verify.mjs`。覆盖失败/取消、未知用量、重复请求、恢复、乱序完成、清空历史，以及正常模型流与辅助流并发时的计费隔离。
 diff --git a/lib/auxiliary-usage.js b/lib/auxiliary-usage.js
 new file mode 100644
-index 0000000..241fdd6
+index 0000000..85ac893
 --- /dev/null
 +++ b/lib/auxiliary-usage.js
-@@ -0,0 +1,165 @@
+@@ -0,0 +1,166 @@
 +/** Auxiliary plugin calls: durable, idempotent receipts, outside the model context. */
 +import { AsyncLocalStorage } from 'node:async_hooks'
 +import { createHash } from 'node:crypto'
@@ -82,8 +82,9 @@ index 0000000..241fdd6
 +  })()
 +}
 +export function freeAuxiliary(row) {
-+  return row?.provider === 'jev' && row.model === 'vllm-sr/d3-turbo' && row.pricing?.kind === 'free'
-+    && row.pricing.source === 'https://decision.vllm-sr.ai/docs'
++  return row?.provider === 'jev' && row.pricing?.kind === 'free' && (
++    (row.model === 'vllm-sr/d3-turbo' && row.pricing.source === 'https://decision.vllm-sr.ai/docs') ||
++    (row.model === 'vllm-sr/mobius-1-flash' && row.pricing.source === 'https://app.vllm-sr.ai/docs'))
 +}
 +export function normalizeAuxiliary(input) {
 +  if(input?.protocol !== 1 || !uuid(input.requestId) || !id(input.sessionId)

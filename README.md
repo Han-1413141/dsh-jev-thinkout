@@ -1,115 +1,50 @@
-# dsh-jev-thinkout
+# JeV Thinkout
 
-[![CI](https://github.com/Han-1413141/dsh-jev-thinkout/actions/workflows/ci.yml/badge.svg)](https://github.com/Han-1413141/dsh-jev-thinkout/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Han-1413141/dsh-jev-thinkout)](https://github.com/Han-1413141/dsh-jev-thinkout/releases)
-[![npm](https://img.shields.io/npm/v/dsh-jev-progress)](https://www.npmjs.com/package/dsh-jev-progress)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+**在 DeepSeek Harness 聊天中看到任务进展。** 长回复生成时，JeV 在对应步骤附近显示简短转述和阶段小结。回复结束后，整轮进展自动收成一行，正文留给答案。点击这行可以回看。
 
-**JeV 思维链外显，让 DeepSeek 的任务进展看得见。**
+默认的本机识别无需 JeV Key，不产生额外的模型请求。插件不改主对话上下文，不向主模型写入提示。DeepSeek 主会话依旧按你的 DSH 设置运行和计费。
 
-DeepSeek 持续思考时，也能在聊天中看到它正在规划什么、推进到哪里、有哪些阶段结果。dsh-jev-thinkout 为 DeepSeek Harness（DSH）提供 **JeV 思维链外显**：从模型思考中筛选任务信息，概括为自然的进度、规划和小结，穿插在对应工作步骤附近。
-
-JeV 负责识别值得展示的内容，正文可选择轻量摘要或 DSH 原生翻译。输出保留任务进程和关键结论，过滤重复计划与琐碎细节；主模型上下文保持不变。任务流程图进一步展示父子任务、串行递进与并行分支。
-
-这是社区插件。仓库名为 `dsh-jev-thinkout`，npm 包名及插件标识为 `dsh-jev-progress`。
-
-## 效果对照
-
-左图为安装插件后，右图为未安装插件时的 DSH。同一任务的两种效果对比如下，可点击查看原图。
-
-| 安装插件后：思考中的任务进展可见 | 未安装插件：DSH 原生界面 |
+| 展开回看转述与阶段小结 | 回答结束后自动折叠 |
 | --- | --- |
-| ![安装插件后，JeV 将思考中的任务规划、执行进展和阶段小结呈现在聊天正文中](docs/images/jev-thinkout-progress.png) | ![未安装插件时，同一任务在 DSH 原生界面中的显示效果](docs/images/dsh-native-response.png) |
+| ![展开读书会预算题的进展和小结](docs/images/thinkout-open.png) | ![进展折叠成一行，保留原生回答](docs/images/thinkout-end.png) |
 
-安装后，JeV 会把长思考中的任务规划、执行进展和阶段小结呈现为聊天正文，便于随时跟进和回看。摘要可使用无标识正文样式，输出频率、筛选严格程度和流程方向均可在设置中调整。
+上图使用虚构的读书会预算题，开启了可选的 Flash 转述。默认的本机模式只用预设词表概括动作和主题，无法还原具体数字、判断或结论。
 
-## 安装
+## 安装 0.6.0 维护版
 
-当前版本 **0.5.5**。支持 DSH `>=0.2.1-rc.2 <0.3.0`，已在桌面端 `0.2.1-rc.2` 接入；当前进度观察针对 DeepSeek Flash，实测模型为 V4.1 Flash 1017。需要 DSH 原生翻译服务。
-
-通过 npm 安装：
+本仓库是社区插件 `dsh-jev-thinkout`，安装包和插件标识为 `dsh-jev-progress`。本版面向 DSH `0.4.0-rc.2` 和 `0.4.1-alpha.1`，支持官方 DeepSeek Flash 和 Pro 渠道。请使用对应版本的 DSH CLI，在安装包所在目录执行。
 
 ```powershell
-dsh plugin --profile desktop add dsh-jev-progress@0.5.5
+dsh plugin --profile desktop add ./dsh-jev-progress-0.6.0.tgz
 ```
 
-也可以使用 GitHub Release 安装包：
+Web 版将 `desktop` 改为 `web`。重启目标宿主，打开新会话，启用思考并发送一条任务。维护版可直接安装本地包，也可以从源码运行 `npm run build` 和 `npm pack`。公开仓库和 npm 上的发布版本以实际发布记录为准。
 
-```powershell
-dsh plugin --profile desktop add "https://github.com/Han-1413141/dsh-jev-thinkout/releases/download/v0.5.5/dsh-jev-thinkout-0.5.5.tgz"
-```
+## 使用
 
-安装后重新打开 DSH，在插件列表中确认 `dsh-jev-progress` 已启用。使用其他 profile 时，替换命令中的 `desktop`；找不到 `dsh` 命令时，使用安装目录内的 `resources/runtime/cli/bin/dsh.cmd`。详细步骤见[使用指南](docs/user-guide.md)。
+- **读进展**　输入框上方的单行进度显示当前活动。点击左侧回看历史，点击“流程”查看各轮记录和工作项。没有可靠关系时只展示记录。
+- **看转述**　聊天会自动显示提炼后的任务活动。回复结束后，点击“JeV · 进展与阶段小结”展开。没有匹配到具体内容时可能只有简短状态。
+- **选来源**　点击调节图标进入“进度来源”。本机识别适合日常使用。需要更具体的转述，可选择“本机 + Flash 转述”，由当前 DeepSeek 渠道另行计费。主回复使用 Pro 时，辅助转述仍使用 Flash。该模式无需 JeV Key。
+- **调界面**　在“显示”中切换小结标识、进度外观和流程方向。在“连接与用量”查看辅助调用。隐藏进度条不会停止已经开启的联网处理。
 
-## 三步开始使用
+## 隐私与费用
 
-1. 打开 [JeV 官网](https://decision.vllm-sr.ai/)，通过 **Get API key** 获取并保存自己的 Key。
-2. 在本插件详情页，或输入框上方的「进度设置」中，粘贴 Key 并点击「验证并导入」。
-3. 在支持的 Flash 会话中开始任务，查看聊天摘要；点击「流程」查看任务结构。
+本机模式在宿主上匹配任务主题、阶段和工具事件，缓存有限的进度和用量记录。联网模式需要在当前会话里明确开启。重启插件或释放会话缓存后恢复本机识别，旧设置和已有 Key 不会自动开启联网。
 
-截至 2026-10-21，JeV 官方文档将该 API 标为免费服务，仍有请求与 Token 额度限制，以[官方说明](https://decision.vllm-sr.ai/docs)为准。轻量摘要另外调用 DeepSeek Flash，可能产生费用。
+可选的 Flash 转述会向当前 DeepSeek 渠道发送筛选后的片段和必要的近期上下文。默认每轮最多 4 次辅助请求，可改成 2 次或 8 次。[DeepSeek 官方价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)按时段和用量计算。
 
-## 功能
+可选的 JeV 模式使用 [System Duo](https://app.vllm-sr.ai/docs/decisions) 筛选任务目标、思考片段及部分工具信息。其[免费额度](https://app.vllm-sr.ai/docs/limits)仅适用于符合[服务条款](https://app.vllm-sr.ai/terms)的成年用户进行非商业研究和评估。[隐私政策](https://app.vllm-sr.ai/privacy)说明会记录请求和响应，可用于训练和公开脱敏数据。JeV 还可以接入 Flash 摘要或 DSH 原生翻译，这两项会额外发送选中内容。请勿对敏感任务启用联网选项。
 
-| 功能 | 使用方式 |
-| --- | --- |
-| 任务进度与独立摘要 | 普通进度集中为一条状态，规划和阶段小结穿插在对应工作步骤附近 |
-| 两种摘要方式 | 在「进度设置 → 摘要方式」选择轻量摘要或原生翻译 |
-| 父子任务流程 | 父框包含工作项，点击节点查看历史；大任务可以折叠 |
-| 横向与竖向 | 在流程窗口顶部，或「进度设置 → 流程方向」切换，按会话保存 |
-| 并行与串行 | 已记录的依赖用箭头递进，并行工作在同层分组；缺少关系时单独归组 |
-| 输出频率与筛选 | 选择较少、适中、较多，以及宽松、均衡、严格；也可调整具体阈值 |
-| 外观 | 蓝色动态鲸尾、动态思考、原生思考标签或纯文字；摘要可选无标识正文 |
-| 用量与费用 | 聊天设置查看本会话，插件详情查看本机汇总；支持兼容版 cost-meter 辅助记账 |
+## 文档与开发
 
-流程结构示意如下，使用示例关系，并非运行截图：
+[使用指南](docs/user-guide.md) · [实现说明](docs/architecture.md) · [开发与发布](docs/development.md) · [计费插件接入](integrations/dsh-cost-meter/README.md) · [更新记录](CHANGELOG.md)
 
-```mermaid
-flowchart LR
-  A[确认任务] --> B
-  subgraph B[父任务：实现功能]
-    direction TB
-    C[子任务：页面布局]
-    D[子任务：交互逻辑]
-  end
-  C --> E[检查与交付]
-  D --> E
-```
-
-输出根据具体新信息产生，不按固定秒数硬输出。重复计划、计算、坐标和样式细节会被过滤。切换流程方向只改变排列，不重新调用模型或生成摘要。
-
-## 费用与数据
-
-- JeV 与轻量摘要分别记录请求次数、Token 和成功、失败、取消；未知费用保留为未知。
-- 金额为目录估算时明确标注，不等同于账户实扣。原生翻译方式不调用轻量摘要模型。
-- 插件自己的用量记录可独立使用。统一记账需要 dsh-cost-meter 提供兼容接口，见 [cost-meter 适配说明及可选补丁](integrations/dsh-cost-meter/README.md)。
-- Key 保存在本机凭据服务，Windows 必要时使用 DPAPI 加密。Key、会话日志与本机账本不进入仓库和安装包；上方对照截图由使用者提供并授权公开。
-- 筛选和摘要会调用外部服务；自动过滤常见凭据不等于完全识别所有敏感内容。具体数据去向见[使用指南](docs/user-guide.md#数据去向)。
-
-「已报告完成」表示存在明确的完成陈述，不等于独立验证通过。插件不修改主模型的任务清单，也不把普通工具成功当作整项任务完成。
-
-## 文档
-
-- [使用指南](docs/user-guide.md)：安装、Key、设置、流程阅读、费用、常见问题、更新与卸载。
-- [实现说明](docs/architecture.md)：事件处理、上下文隔离、摘要、流程和辅助记账。
-- [开发与发布](docs/development.md)：构建、检查、本地接入和发布步骤。
-- [cost-meter 兼容说明](integrations/dsh-cost-meter/README.md)：所需接口、补丁基线和适配方法。
-- [更新记录](CHANGELOG.md)与[第三方来源](THIRD_PARTY_NOTICES.md)。
-- [发布与市场收录](https://github.com/Han-1413141/dsh-jev-thinkout/blob/main/MARKETPLACES.md)：npm、GitHub Release、各渠道申请链接及审核状态。
-
-## 开发
-
-```powershell
+```sh
 npm ci --ignore-scripts
-npm test
 npm run build
+npm test
 npm run check:release
+npm pack --dry-run
 ```
 
-无额外 npm 运行依赖。自动化检查不需要 Key，也不调用外部模型；前端源码位于 `web/`，构建结果为 `lib/client.js`。当前业务检查覆盖 100 项；界面仍需要在实际 DSH 窗口确认，检查通过不代表所有宿主版本已完成视觉验收。
-
-通过 [Issues](https://github.com/Han-1413141/dsh-jev-thinkout/issues) 反馈问题，请提供版本、摘要方式、错误码及复现步骤，并去除凭据和私人会话内容。
-
-## 许可
-
-本项目采用 [MIT](LICENSE) 许可。DSH 原生图标与鲸尾动画保留上游 MIT 声明，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+测试使用合成样例，不需要真实 Key。客户端源文件在 `web/`，构建产物在 `lib/client.js`。本项目使用 [MIT 许可](LICENSE)，第三方材料见[来源说明](THIRD_PARTY_NOTICES.md)。

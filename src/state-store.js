@@ -14,7 +14,9 @@ export class StateStore {
       const file=this.filename(id);
       if(fs.statSync(file).size>1200000)return null;
       const value=JSON.parse(fs.readFileSync(file,'utf8'));
-      return value.sessionId===id ? value : null;
+      if (value.sessionId !== id) return null;
+      // The cache contains display history, never a lease on an active turn.
+      return { ...value, running:false, busy:false, summaryMode:'local' };
     } catch {return null;}
   }
   readAll() {

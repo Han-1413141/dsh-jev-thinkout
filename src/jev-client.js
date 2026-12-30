@@ -1,7 +1,34 @@
+import { JEV_MODEL, JEV_ENDPOINT, JEV_ORIGIN } from './core/questions.js';
 import { randomUUID } from 'node:crypto';
-export const JEV_FREE_PRICING=Object.freeze({kind:'free',source:'https://decision.vllm-sr.ai/docs',fetchedAt:Date.parse('2026-10-21T00:00:00+08:00')});
+export const JEV_FREE_PRICING=Object.freeze({kind:'free',source:JEV_ORIGIN + '/docs',fetchedAt:Date.parse('2026-12-30T00:00:00+08:00')});
 export class JevError extends Error {
   constructor(code, retryAfterMs = 0) { super(code); this.name = 'JevError'; this.code = code; this.retryAfterMs = retryAfterMs; }
+}
+
+// Classifiers number their leading item separately. System One requires
+// *either* a single state or a named batch, with no top-level questions.
+function wireRequest({ state, questions, states }) {
+  const first = { state, questions };
+  return states
+    ? { model:JEV_MODEL, states:{ p0:first, ...states } }
+    : { model:JEV_MODEL, ...first };
+}
+
+function readResult(data, batch) {
+  if (data?.model !== JEV_MODEL) throw new JevError('invalid_response');
+  if (!batch) {
+    if (!data.answers) throw new JevError('invalid_response');
+    return data;
+  }
+  const { p0, ...states } = data.states ?? {};
+  if (!data.states || typeof data.states !== 'object' || Array.isArray(data.states)) {
+    throw new JevError('invalid_response');
+  }
+  // Keep per-item errors isolated. The classifiers validate each item's
+  // answers independently; never accept a mismatched sibling as this model.
+  const checked = item => item?.model != null && item.model !== JEV_MODEL ? {} : item;
+  for (const id of Object.keys(states)) states[id] = checked(states[id]);
+  return { ...checked(p0), model:data.model, usage:data.usage, states };
 }
 
 export class JevClient {
@@ -44,10 +71,10 @@ export class JevClient {
       dispatched=true;
       const timeout = AbortSignal.timeout(this.timeoutMs);
       const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
-      const response = await this.fetch('https://decision.vllm-sr.ai/v1/systemone', {
+      const response = await this.fetch(JEV_ENDPOINT, {
         method: 'POST', redirect: 'error', signal: combined,
         headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, model: 'vllm-sr/d3-turbo' }),
+        body: JSON.stringify(wireRequest(payload)),
       });
       if (!response.ok) {
         await response.body?.cancel();
@@ -77,11 +104,11 @@ export class JevClient {
         if (text.length > 256000) throw new JevError('response_too_large');
       }
       let data; try { data = JSON.parse(text); } catch { throw new JevError('invalid_json'); }
-      if(Number.isSafeInteger(data.usage?.input_tokens)&&data.usage.input_tokens>=0)
+      if(Number.isSafeInteger(data?.usage?.input_tokens)&&data.usage.input_tokens>=0)
         usage={inputTokens:data.usage.input_tokens,outputTokens:0,cacheReadTokens:0,cacheWriteTokens:0};
-      if (data.model !== 'vllm-sr/d3-turbo' || !data.answers) throw new JevError('invalid_response');
+      data = readResult(data, !!payload.states);
       const elapsed = performance.now() - started;
-      this.metrics.inputTokens += Number.isFinite(data.usage?.input_tokens) ? data.usage.input_tokens : 0;
+      this.metrics.inputTokens += Number.isFinite(data?.usage?.input_tokens) ? data.usage.input_tokens : 0;
       this.metrics.latencyMs.push(elapsed);
       if (this.metrics.latencyMs.length > 500) this.metrics.latencyMs.shift();
       outcome='ok';return { data, elapsedMs: elapsed };
@@ -92,7 +119,7 @@ export class JevClient {
     } finally {
       this.release();
       if(dispatched)try {this.onUsage({...context,id,at,elapsedMs:performance.now()-started,
-        provider:'jev',model:'vllm-sr/d3-turbo',usage,outcome,errorCode,pricing:JEV_FREE_PRICING});}catch{}
+        provider:'jev',model:JEV_MODEL,usage,outcome,errorCode,pricing:JEV_FREE_PRICING});}catch{}
     }
   }
 }

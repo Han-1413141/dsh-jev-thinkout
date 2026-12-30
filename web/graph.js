@@ -5,7 +5,8 @@ const graphTitle=node=>String(node.workItem||node.taskTitle||node.text||'工作�
 /** Build a view graph without losing distinct functions under one activity. */
 export function taskGraph(graph,turn,messages=[],branch='all') {
   const original=(graph?.nodes??[]).filter(n=>!n.cancelled&&(turn==null||String(n.turn)===String(turn)));
-  const notes=messages.filter(m=>!m.cancelled&&['plan_summary','stage_summary'].includes(m.kind)&&(turn==null||String(m.turn)===String(turn))).sort(graphOrder);
+  const localIds = new Set(original.filter(node=>node.local).map(node=>node.id));
+  const notes=messages.filter(m=>!m.cancelled&&!m.local&&!localIds.has(m.nodeId)&&['plan_summary','stage_summary'].includes(m.kind)&&(turn==null||String(m.turn)===String(turn))).sort(graphOrder);
   const byId=new Map(original.map(n=>[n.id,n])),nodes=[],aliases=new Map(),summaryNodes=new Map();
   for(const note of notes) {
     const source=byId.get(note.nodeId)??(Number.isFinite(note.step)?original.find(n=>n.step===note.step&&n.phase===note.phase):null)??original.find(n=>n.phase===note.phase&&Number.isFinite(note.sourceAt)&&note.sourceAt>=n.firstAt&&note.sourceAt<=n.lastAt);

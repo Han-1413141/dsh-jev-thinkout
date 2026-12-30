@@ -15,6 +15,8 @@ JeV 使用用途 `jev-decision`，轻量摘要使用 `jev-summary`。协议版�
 
 JeV 按当前官方免费服务记录费用 0；轻量调用使用请求当时的价格目录。缺少用量或价格时保留未知。断线后的记录先保存在本地队列，重新连接后去重提交。
 
+旧版辅助补丁只认识 d3-turbo。0.6.0 的补丁同时接受历史的 d3-turbo 和新的 mobius-1-flash 各自的免费来源。旧接口如果拒收 JeV 判断，插件会在本机保留待同步回执，并继续单独尝试同步 Flash。
+
 ## 可选补丁
 
 [auxiliary-billing.patch](auxiliary-billing.patch) 针对以下**唯一基线**：

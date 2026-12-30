@@ -1,10 +1,9 @@
-import { readApiKey } from './credentials.js';
+import { pluginDirectory } from './credentials.js';
 import { JevClient } from './jev-client.js';
-import { ProgressPipeline } from './pipeline.js';
+import { ProgressPipeline, MODES, usesJeV } from './pipeline.js';
 import path from 'node:path';
-import os from 'node:os';
 import { StateStore } from './state-store.js';
-import { primeSessionContext } from './session-context.js';
+import { primeSessionContext, userGoal } from './session-context.js';
 import fs from 'node:fs';
 import { createNarrator } from './narrator.js';
 import { createPricingReader, combineUsage } from './light-usage.js';
@@ -12,15 +11,16 @@ import { createCostIntegration } from './cost-integration.js';
 import { createKeyManager } from './key-manager.js';
 
 export const name = 'dsh-jev-progress';
-export const version = '0.5.5';
-export const inject = ['llm','translator'];
+export const version = '0.6.0';
+export const inject = ['llm'];
 
 export async function apply(ctx, config = {}) {
   const sessions = new Map();
   const routes = new Map();
+  const beforeHeader = new WeakMap();
   const enabled = config.enabled !== false;
   let pricingService;
-  const storageDirectory=config.storageDir || path.join(os.homedir(),'.dsh','plugin-data','jev-progress');
+  const storageDirectory=config.storageDir || pluginDirectory();
   const billing=createCostIntegration({getService:()=>pricingService,onChange:id=>sessions.get(id)?.changed(),outboxFile:path.join(storageDirectory,'billing-outbox.json')});
   const recordUsage=(kind,record)=>{
     const pipeline=sessions.get(record.sessionId);if(!pipeline)return;
@@ -28,10 +28,10 @@ export async function apply(ctx, config = {}) {
     const saved=ledger.add(record);
     billing.submit(record.sessionId,kind,saved);pipeline.changed();
   };
-  const client = new JevClient({ apiKey:await readApiKey(config.credentialFile), timeoutMs:10000,
+  const client = new JevClient({ timeoutMs:10000,
     onUsage:record=>recordUsage('jev-decision',record) });
   let credentialService;
-  const keys=createKeyManager({client,credentialFile:config.credentialFile,getCredentials:()=>credentialService});
+  const keys=createKeyManager({client,credentialFile:config.credentialFile ?? path.join(storageDirectory, 'jev-key.xml'),getCredentials:()=>credentialService});
   await keys.initialize();
   ctx.inject(['credentials'],scope=>{
     const service=scope.get('credentials');
@@ -50,12 +50,27 @@ export async function apply(ctx, config = {}) {
     scope.effect?.(()=>()=>{if(pricingService===service)pricingService=null;});
   });
   const getPricing=createPricingReader(()=>pricingService);
+  // DSH 0.4 ships translation as an optional bundle. Bind changes to open sessions too.
+  let translator;
+  ctx.inject(['translator'], scope => {
+    const service = scope.get('translator');
+    if (typeof service?.resolve !== 'function' || typeof service.translate !== 'function') return;
+    translator = service;
+    for (const session of sessions.values()) session.translator = service;
+    scope.effect?.(() => () => {
+      if (translator !== service) return;
+      translator = undefined;
+      for (const session of sessions.values()) session.translator = undefined;
+    });
+  });
   const narrator=config.naturalSummaries===false?null:createNarrator(ctx.llm,{
     getPricing,getBilling:billing.supported,onUsage:record=>recordUsage('jev-summary',record),
   });
-  const summaryMode=config.summaryMode==='native'?'native':'light';
+  // The new service retains submissions. Neither an old key nor a legacy
+  // summary setting grants consent to start sending new session content.
+  const summaryMode = 'local';
   const appearance=['orbit','whale','native','none'].includes(config.appearance)?config.appearance:'whale';
-  const summaryAppearance=config.summaryAppearance==='tagged'?'tagged':'plain';
+  const summaryAppearance=config.summaryAppearance==='plain'?'plain':'tagged';
   const showStatusBar=config.showStatusBar!==false;
   const flowDirection=config.flowDirection==='vertical'?'vertical':'horizontal';
   const maxSessions = 32;
@@ -72,11 +87,11 @@ export async function apply(ctx, config = {}) {
   const get = id => {
     if (!sessions.has(id)) {
       if (sessions.size >= maxSessions) {
-        const old = [...sessions].find(([,s])=>!s.running && !s.busy);
+        const old = [...sessions].find(([,s])=>!s.running && !s.busy && !s.refinements.size);
         if (!old) return null;
         old[1].dispose(); sessions.delete(old[0]); routes.delete(old[0]);
       }
-      const pipeline=new ProgressPipeline({sessionId:id,client,translator:ctx.translator,narrator,summaryMode,appearance,summaryAppearance,showStatusBar,flowDirection,outputPolicy:config.outputPolicy,onChange:state=>store.schedule(state)});
+      const pipeline=new ProgressPipeline({sessionId:id,client,translator,narrator,summaryMode,appearance,summaryAppearance,showStatusBar,flowDirection,outputPolicy:config.outputPolicy,onChange:state=>store.schedule(state)});
       pipeline.restore(store.read(id));
       sessions.set(id,pipeline);
       for(const record of pipeline.jevUsage.state.records)billing.submit(id,'jev-decision',record);
@@ -97,24 +112,55 @@ export async function apply(ctx, config = {}) {
   }, {global:true});
   ctx.on('session/event', (session,event) => {
     const id = String(session.id);
+    // A human request can precede its first header. Capture only events
+    // actually received since the user selected a network source.
+    if (enabled && routes.get(id) !== 'listening' && ['turn/start','user/message','todo/write'].includes(event.type)) {
+      const pipeline = sessions.get(id);
+      if (!pipeline || pipeline.summaryMode === 'local') return;
+      if (event.type === 'user/message' && !userGoal(event)) return;
+      const prior = beforeHeader.get(pipeline);
+      const events = prior?.contextId === pipeline.contextId ? prior.events : new Map();
+      events.set(event.type, event);
+      beforeHeader.set(pipeline, {contextId:pipeline.contextId, events});
+      return;
+    }
     if (event.type === 'request/header') {
       const route = event.data?.header?.config;
       const workspaceMatches = !allowedWorkspace || (typeof session.header?.cwd === 'string' &&
         path.resolve(session.header.cwd).toLowerCase() === allowedWorkspace);
-      const supported = enabled && workspaceMatches && route?.model === 'deepseek-flash' && ['deepseek-official','deepseek-account'].includes(route.provider);
+      const supported = enabled && workspaceMatches && ['deepseek-flash','deepseek-v4-flash','deepseek-v4-flash-vision-exp','deepseek-v4-pro'].includes(route?.model) && ['deepseek-official','deepseek-account'].includes(route.provider);
+      const previousRoute = routes.get(id);
       routes.set(id,supported ? 'listening' : !enabled ? 'disabled' : !workspaceMatches ? 'workspace_filtered' : 'unsupported_model');
       while(routes.size>128)routes.delete(routes.keys().next().value);
       if (supported) {
-        const existed = sessions.has(id);
         const pipeline = get(id);
-        if(pipeline)pipeline.provider=route.provider;
-        if (pipeline && (!existed||!pipeline.taskGoal)) primeSessionContext(pipeline,session);
+        if (!pipeline) { routes.set(id, 'sessions_busy'); return; }
+        pipeline.provider=route.provider;
+        if (previousRoute !== 'listening') {
+          pipeline.running = true;
+          const pending = beforeHeader.get(pipeline);
+          beforeHeader.delete(pipeline);
+          if (pipeline.summaryMode === 'local') primeSessionContext(pipeline,session);
+          else if (pending?.contextId === pipeline.contextId) {
+            for (const item of pending.events.values()) pipeline.onEvent(item);
+          }
+        }
       }
-      else sessions.get(id)?.cancelPending(false);
+      else {
+        const pipeline = sessions.get(id);
+        if (pipeline) beforeHeader.delete(pipeline);
+        pipeline?.cancelPending(false);
+        pipeline?.setSummaryMode('local');
+        pipeline?.tools.clear();
+        pipeline?.setRunning(false);
+      }
     }
-    sessions.get(id)?.onEvent(event);
+    if (routes.get(id) === 'listening') sessions.get(id)?.onEvent(event);
   }, {global:true});
-  ctx.on('agent/status', ({agent,status}) => sessions.get(String(agent.session.id))?.setRunning(status==='running'), {global:true});
+  ctx.on('agent/status', ({agent,status}) => {
+    const id = String(agent?.session?.id);
+    if (routes.get(id) === 'listening') sessions.get(id)?.setRunning(status==='running');
+  }, {global:true});
   ctx.inject(['connection'], connectionCtx => {
     const connection=connectionCtx.get('connection');
     // /api's single interceptor belongs to DSH's Remote gateway. An exact
@@ -129,10 +175,25 @@ export async function apply(ctx, config = {}) {
       }
       return handle(envelope);
     }});
+    // Keep fine-grained billing IDs, raw goals and timing samples on the host.
+    const visibleState = (id, state) => {
+      if (!state) return null;
+      const { taskGoal, ...view } = state;
+      for (const name of ['lightUsage', 'jevUsage']) {
+        if (state[name]) {
+          const { records, ...totals } = state[name];
+          view[name] = totals;
+        }
+      }
+      if (view.stats) view.stats = { narrated:view.stats.narrated };
+      return { ...view, summaryMode:currentMode(id),
+        running:sessions.has(id) && !!state.running, busy:sessions.has(id) && !!state.busy };
+    };
+    const currentMode = id => sessions.get(id)?.summaryMode ?? 'local';
     const result=(id,state)=>({
-      version,enabled,configured:!!client.apiKey,connection:keys.status(),billingIntegration:billing.status(),summaryMode:state?.summaryMode??summaryMode,appearance:state?.appearance??appearance,summaryAppearance:state?.summaryAppearance??summaryAppearance,showStatusBar:state?.showStatusBar??showStatusBar,flowDirection:state?.flowDirection??flowDirection,
+      version,enabled,translatorAvailable:!!translator,flashAvailable:!!narrator,configured:!!client.apiKey,connection:keys.status(),billingIntegration:billing.status(),summaryMode:currentMode(id),appearance:state?.appearance??appearance,summaryAppearance:state?.summaryAppearance??summaryAppearance,showStatusBar:state?.showStatusBar??showStatusBar,flowDirection:state?.flowDirection??flowDirection,
       observation:routes.get(id)||'not_observed',
-      state:state?{...state,running:sessions.has(id)?state.running:false,busy:sessions.has(id)?state.busy:false}:null,
+      state:visibleState(id,state),
     });
     let overviewUntil=0,overview;
     register('jev-progress/overview',async envelope=>{
@@ -170,10 +231,16 @@ export async function apply(ctx, config = {}) {
     });
     register('jev-progress/mode',async envelope=>{
       const {sessionId:id,mode}=envelope.payload;
-      if(!['light','native'].includes(mode))return new Response('Invalid summary mode',{status:400});
+      if(!MODES.includes(mode))return new Response('Invalid summary mode',{status:400});
       const pipeline=get(id);
       if(!pipeline)return Response.json({type:'server-response',rpcId:envelope.rpcId,
         result:{ok:false,error:{code:'jev_sessions_busy'}}});
+      const error = usesJeV(mode) && !client.apiKey ? 'missing_key'
+        : mode === 'native' && !translator ? 'translator_unavailable'
+        : ['light','flash'].includes(mode) && !narrator ? 'narrator_unavailable' : null;
+      if (error) return Response.json({type:'server-response',rpcId:envelope.rpcId,
+        result:{ok:false,error:{code:error}}});
+      if (pipeline.summaryMode !== mode) beforeHeader.delete(pipeline);
       pipeline.setSummaryMode(mode);
       store.schedule(pipeline.snapshot());store.flush();
       return Response.json({type:'server-response',rpcId:envelope.rpcId,

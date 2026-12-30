@@ -2,8 +2,8 @@
 
 ## 环境
 
-- 使用 Node.js 22 或 24 开发；宿主接入以 DSH `0.2.1-rc.2` 为当前基线。
-- 本项目没有额外 npm 运行依赖，宿主提供 `llm`、`translator`、客户端连接和槽位。
+- 使用 Node.js 22 或 24 开发；宿主接入以 DSH `0.4.0-rc.2` 与 `0.4.1-alpha.1` 为本次验收目标。
+- 本项目没有额外 npm 运行依赖，宿主提供 `llm`、客户端连接和槽位。`translator`、凭据服务和 cost-meter 按需接入。
 - 单元检查不需要 JeV Key，不调用外部模型。
 
 ```powershell
@@ -26,13 +26,13 @@ npm run build
 npm pack --pack-destination .
 ```
 
-然后安装生成的 `dsh-jev-progress-0.5.5.tgz`：
+然后安装生成的 `dsh-jev-progress-0.6.0.tgz`：
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-progress-0.5.5.tgz
+dsh plugin --profile desktop add ./dsh-jev-progress-0.6.0.tgz
 ```
 
-开发时可使用独立的 DSH profile，避免与日常配置混在一起。宿主读取 `cordis.patch.yml` 自动加载插件。缺少翻译服务时先加载 DSH 原生翻译插件；不要向主模型注入一段提示词来替代宿主事件接入。
+开发时可使用独立的 DSH profile，避免与日常配置混在一起。宿主读取 `cordis.patch.yml` 自动加载插件。只有 JeV + 原生翻译模式需要 DSH 原生翻译插件。
 
 ## 默认配置
 
@@ -43,20 +43,19 @@ dsh plugin --profile desktop add ./dsh-jev-progress-0.5.5.tgz
   name: dsh-jev-progress
   config:
     enabled: true
-    summaryMode: light
     appearance: whale
-    summaryAppearance: plain
+    summaryAppearance: tagged
     showStatusBar: true
     flowDirection: horizontal
 ```
 
-`summaryMode` 可选 `light`、`native`；`appearance` 可选 `whale`、`orbit`、`native`、`none`；`summaryAppearance` 可选 `plain`、`tagged`；`flowDirection` 可选 `horizontal`、`vertical`。这些是新会话默认值，已有会话优先恢复缓存中的选择。
+进度来源一律从 `local` 启动。仅允许从会话设置切换到 `flash`、`jev`、`light` 或 `native`。历史缓存和配置中的 `summaryMode` 不授予外发权限。`appearance` 可选 `whale`、`orbit`、`native`、`none`；`summaryAppearance` 可选 `plain`、`tagged`；`flowDirection` 可选 `horizontal`、`vertical`。这些是新会话默认值，已有会话优先恢复缓存中的选择。
 
 `presets/visible.json` 与 `presets/hidden.json` 提供显示和隐藏底部进度的默认配置；`dsh-jev-progress/hidden` 导出默认隐藏入口。
 
 ## 提交范围
 
-提交源码、检查、构建结果和用户文档。不要提交 `.local/`、会话日志、凭据、账本、本机绝对路径、独立示例项目或临时研究材料。测试中的输入使用合成文本。`docs/images/` 中的两张效果截图由使用者提供并授权公开，按原图保留，并在发布检查中逐项列入白名单。
+提交源码、检查、构建结果和用户文档。不要提交 `.local/`、会话日志、凭据、账本、本机绝对路径、独立示例项目或临时研究材料。测试中的输入使用合成文本。`docs/images/` 保留了两张原有授权截图。两张 thinkout 截图来自虚构的读书会预算题。发布检查逐项核对截图白名单。
 
 涉及提示词或筛选条件的修改，应检查首段、中途结果、重复计划、实现细节、取消和晚到结果；不要用更多输出条数代替内容质量。涉及计费的修改，应区分未知金额、目录估算和真实实扣。
 
@@ -70,4 +69,4 @@ dsh plugin --profile desktop add ./dsh-jev-progress-0.5.5.tgz
 
 本项目同时通过 GitHub Release 与 npm 分发，使用同一份安装包。npm 包名及内部插件标识为 `dsh-jev-progress`，公开仓库名为 `dsh-jev-thinkout`。发布前确认 npm 登录身份，并使用 `npm publish <已核对的安装包.tgz> --access public`，不要重新打包后发布另一份内容。
 
-当前自动化覆盖业务逻辑、取消与恢复、正文投影、流程关系、方向保存及费用接口。浏览器工具初始化失败的环境不能视为完成视觉验收；界面调整还需要实际 DSH 窗口复看。
+回归时在目标版本的独立 DSH_HOME 下安装实际打包文件。覆盖无 Key 启动、跨模式切换、回复结束折叠、键盘重开、第二轮隔离、深色窄屏、工具失败和重试。联网实测仅使用自拟非敏感材料。

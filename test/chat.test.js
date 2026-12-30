@@ -188,3 +188,21 @@ test('standard mode shares one block per folded source group; expanded mode rest
   assert.equal(sameLocation.length,2);
   assert.deepEqual(sameLocation[0].messages,[overview]);
 });
+
+test('session ids use the full RPC identity and a missing state clears previous summaries', () => {
+  const sessionId = 's'.repeat(150);
+  const value = payload([{ id: 'sum', text: '已完成检查', kind: 'stage_summary' }], { sessionId });
+  const before = projectProgress(value, { sessionId });
+  assert.equal(before.messages.length, 1);
+  assert.equal(projectProgress(value, { sessionId: sessionId.slice(0, 120) }).mismatch, true);
+  assert.deepEqual(mergeProgress(before, projectProgress({ state: null }, { sessionId })).messages, []);
+});
+
+test('a changed source time reorders a summary even if its contents are unchanged', () => {
+  const summary = { id: 'sum', kind: 'stage_summary', text: '已完成检查' };
+  const project = sourceAt => projectProgress(payload([], { messages: [null, { ...summary, sourceAt }] }));
+  const before = project(100);
+  const after = mergeProgress(before, project(200));
+  assert.equal(after.messages[0].sourceAt, 200);
+  assert.notEqual(before.messages[0], after.messages[0]);
+});

@@ -17,12 +17,18 @@ export function taskFlow(source,tasks=[]) {
     if(node.taskId)group.kind='task';
     const work=node.workItem?.trim(),id=parent+'/'+(work?'work:'+flowKey(work):'activity:'+phase+':'+(node.activity||phase));
     let leaf=leaves.get(id);
-    if(!leaf){leaf={id,parentId:parent,title:work||flowPhases[phase]||flowPhases.other,phase,status:node.intent||'planned',records:[]};leaves.set(id,leaf);group.children.push(leaf);}
+    if(!leaf){leaf={id,parentId:parent,title:work||(node.local && node.text)||flowPhases[phase]||flowPhases.other,phase,status:node.intent||'planned',records:[]};leaves.set(id,leaf);group.children.push(leaf);}
     leaf.status=node.intent||'planned';leaf.records.push(node);group.records.push(node);membership.set(node.id,id);
   }
   // Host checklist items are still visible before their first progress record.
   for(const task of tasks)ensure('task:'+task.id,task.title||'任务',task);
   for(const group of groups.values())if(!group.task)group.status=flowStatus(group.children);
+  // Active is an observation, not a promise that work is still in flight.
+  if (source.historical) {
+    for (const item of [...groups.values(), ...leaves.values()]) {
+      if (item.status === 'active') item.status = 'recorded';
+    }
+  }
   const edges=[],groupEdges=[],seen=new Set(),groupSeen=new Map();
   for(const edge of source.edges){
     const from=membership.get(edge.from),to=membership.get(edge.to);if(!from||!to||from===to||edge.type==='unrelated')continue;

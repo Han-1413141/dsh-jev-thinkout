@@ -4,7 +4,6 @@ import { ProgressPipeline } from '../src/pipeline.js';
 import { classifyProgress } from '../src/classify.js';
 import { JevClient } from '../src/jev-client.js';
 import { splitCandidateSentences } from '../src/core/questions.js';
-import { SUMMARY_TEMPLATES } from '../src/core/activities.js';
 
 function answer(request, choices = {}) {
   const answers = {};
@@ -28,7 +27,7 @@ const frame = (type,revision,extra={}) => ({type,revision,attemptId:'s:1',...ext
 
 test('routine activity notes never force a recap just because more paragraphs arrive',async()=>{
   const inputs=[];
-  const pipeline=new ProgressPipeline({sessionId:'s',translator,
+  const pipeline=new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,
     client:{decide:async payload=>answer(payload,{activity:'research',intent:'active',update_kind:'progress',recap:'none'})},
     narrator:async input=>{inputs.push(input);return {status:'正在检查进度组件',summary:''};}});
   pipeline.enqueue('I am reading the progress component to locate its message insertion point.');
@@ -90,7 +89,7 @@ test('native mode translates the selected recap without a narrator or main Sessi
 
 test('switching mode aborts old rewriting and ignores a late result without duplicating status',async()=>{
   const started=deferred(),pending=deferred();let signal;
-  const pipeline=new ProgressPipeline({sessionId:'s',translator,
+  const pipeline=new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,
     narrator:async(_input,currentSignal)=>{signal=currentSignal;started.resolve();return pending.promise;},
     client:{decide:async payload=>answer(payload,{activity:'implement',intent:'active',update_kind:'summary',recap:'s1'})}});
   pipeline.enqueue('The parser is implemented and the first checks passed.');
@@ -111,7 +110,7 @@ test('switching mode aborts old rewriting and ignores a late result without dupl
 test('slow natural summaries do not block initial progress or the next JeV decision',async()=>{
   const rewrite=deferred(),started=deferred();
   let calls=0;
-  const pipeline=new ProgressPipeline({sessionId:'s',translator,
+  const pipeline=new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,
     narrator:async()=>{started.resolve();return rewrite.promise;},
     client:{decide:async payload=>{calls++;return answer(payload,{activity:calls===1?'plan':'verify',intent:'active'});}}});
   pipeline.onFrame(frame('start',1,{turn:1,step:1}));
@@ -149,7 +148,7 @@ test('sentence splitting retains following caveats and never cuts a long sentenc
 test('abandoned attempt cannot publish a late decision; disposal settles', async () => {
   const pending = deferred(), started=deferred();
   let request;
-  const pipeline = new ProgressPipeline({sessionId:'s',translator,client:{decide:async payload=>{request=payload;started.resolve();return pending.promise;}}});
+  const pipeline = new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,client:{decide:async payload=>{request=payload;started.resolve();return pending.promise;}}});
   pipeline.onFrame(frame('start',1));
   pipeline.onFrame(frame('chunk',2,{time:Date.now(),chunk:{type:'reasoning-delta',index:0,text:'Implement the parser now.\n'}}));
   await started.promise;
@@ -164,7 +163,7 @@ test('abandoned attempt cannot publish a late decision; disposal settles', async
 
 test('overlong credential lines never send separated secret fragments', async () => {
   const payloads = [];
-  const pipeline = new ProgressPipeline({sessionId:'s',translator,client:{decide:async payload=>{payloads.push(payload);return answer(payload);}}});
+  const pipeline = new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,client:{decide:async payload=>{payloads.push(payload);return answer(payload);}}});
   pipeline.onFrame(frame('start',1));
   pipeline.onFrame(frame('chunk',2,{chunk:{type:'reasoning-delta',index:0,text:'TOKEN='+'x'.repeat(17000)}}));
   pipeline.onFrame(frame('chunk',3,{chunk:{type:'reasoning-delta',index:0,text:'hidden-tail\nImplement the parser.\n'}}));
@@ -177,7 +176,7 @@ test('overlong credential lines never send separated secret fragments', async ()
 
 test('burst backlog is bounded and distinguishes dropped from merged paragraphs', async () => {
   const pending = deferred();let request;
-  const pipeline = new ProgressPipeline({sessionId:'s',translator,client:{decide:async payload=>{request=payload;return pending.promise;}}});
+  const pipeline = new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,client:{decide:async payload=>{request=payload;return pending.promise;}}});
   for(let n=0;n<50;n++)pipeline.enqueue(`Implement module ${n}.`);
   assert.equal(pipeline.queue.length,16);
   assert.equal(pipeline.stats.dropped,34);
@@ -188,7 +187,7 @@ test('burst backlog is bounded and distinguishes dropped from merged paragraphs'
 
 test('batched paragraphs keep source order and fenced code is never classified', async () => {
   const payloads=[];
-  const pipeline=new ProgressPipeline({sessionId:'s',translator,client:{decide:async payload=>{
+  const pipeline=new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,client:{decide:async payload=>{
     payloads.push(payload);
     const result=answer(payload);
     if(payload.states?.p1)result.data.states.p1=answer(payload.states.p1,{activity:'integrate'}).data;
@@ -204,7 +203,7 @@ test('batched paragraphs keep source order and fenced code is never classified',
   const messages=pipeline.snapshot().messages;
   assert.equal(messages.length,1);
   assert.deepEqual(messages[0].parts.map(part=>part.text),[
-    `正在进度：${SUMMARY_TEMPLATES.implement.active}`,`正在进度：${SUMMARY_TEMPLATES.integrate.active}`]);
+    '正在实现功能','正在整合各个部分']);
   assert.equal(messages[0].turn,2);
   assert.ok(!messages[0].text.includes('Check the renderer'));
   pipeline.dispose();
@@ -221,19 +220,32 @@ test('429 cooldown applies to queued requests and does not launch another fetch'
   assert.equal(client.active,0);
 });
 
-test('native translator failure is isolated from the Agent and leaves no fabricated node', async () => {
-  const pipeline = new ProgressPipeline({sessionId:'s',client:{decide:async payload=>answer(payload)},
-    translator:{resolve:spec=>spec,translate:async()=>{throw Error('translation unavailable');}}});
-  pipeline.enqueue('Implement the parser.');
-  await pipeline.settle();
-  assert.equal(pipeline.stats.failures,1);
-  assert.equal(pipeline.graph.size.nodes,0);
-  assert.equal(pipeline.busy,false);
+test('translation failure preserves only the fixed status and light mode never uses translation', async () => {
+  for (const summaryMode of ['native','light','jev']) {
+    let calls = 0;
+    const pipeline = new ProgressPipeline({sessionId:'s',summaryMode,
+      client:{decide:async payload=>answer(payload,{activity:'research',update_kind:'milestone',recap:'s1'})},
+      translator:{resolve:spec=>spec,translate:async()=>{calls++; throw Error('translation unavailable');}}});
+    pipeline.enqueue('I am reviewing the implementation of the parser.');
+    await pipeline.settle();
+    assert.equal(calls, summaryMode==='native' ? 1 : 0);
+    assert.equal(pipeline.stats.narratorFallbacks,calls);
+    assert.equal(pipeline.graph.size.nodes,1);
+    const recaps = pipeline.messages.filter(m=>m.kind!=='progress');
+    assert.equal(recaps.length,summaryMode==='jev' ? 1 : 0);
+    if (summaryMode==='jev') {
+      assert.equal(recaps[0].kind,'stage_summary');
+      assert.match(recaps[0].text,/本阶段关注/);
+      assert.doesNotMatch(recaps[0].text,/parser/);
+    }
+    assert.equal(pipeline.busy,false);
+    pipeline.dispose();
+  }
 });
 
 test('a delayed decision does not overwrite a newer checklist report', async () => {
   const pending=deferred(),started=deferred();let request;
-  const pipeline=new ProgressPipeline({sessionId:'s',translator,client:{decide:async payload=>{
+  const pipeline=new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,client:{decide:async payload=>{
     request=payload;started.resolve();return pending.promise;
   }}});
   pipeline.onEvent({type:'todo/write',data:{todos:[{content:'Parser',status:'in_progress'}]}});
@@ -249,7 +261,7 @@ test('a delayed decision does not overwrite a newer checklist report', async () 
 
 test('cancelled request releases the queue, identical retry displays, and cancelled reports revert', async () => {
   const started=deferred();let count=0;
-  const pipeline=new ProgressPipeline({sessionId:'s',translator,client:{decide:async(payload,signal)=>{
+  const pipeline=new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,client:{decide:async(payload,signal)=>{
     if(++count>1)return answer(payload,{task:'t1',intent:'reported_done'});
     started.resolve();
     return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Object.assign(Error('cancelled'),{code:'cancelled'})),{once:true}));
@@ -281,7 +293,7 @@ test('a lone surviving candidate is classified independently of filtered text', 
 });
 
 test('final status waits for delayed progress, updates it in place, and leaves the main log untouched',async()=>{
-  const pipeline=new ProgressPipeline({sessionId:'s',translator,client:{decide:async request=>{
+  const pipeline=new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,client:{decide:async request=>{
     const isFinal=JSON.parse(request.state).excerpt.includes('CSV is saved');
     return answer(request,{activity:'produce_files',intent:isFinal?'reported_done':'planned'});
   }}});
@@ -306,7 +318,7 @@ test('final status waits for delayed progress, updates it in place, and leaves t
 
 test('distinct later findings in one long thought can finish out of order without cancelling each other',async()=>{
   const earlier=deferred(),started=deferred();let calls=0;
-  const pipeline=new ProgressPipeline({sessionId:'s',translator,
+  const pipeline=new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,
     client:{decide:async request=>answer(request,{activity:'research',intent:'active',update_kind:'milestone',recap:'s1'})},
     narrator:async()=>{
       calls++;

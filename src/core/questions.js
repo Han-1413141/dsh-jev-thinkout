@@ -2,10 +2,11 @@ import { redactString } from './redact.js';
 import { normalizeKey, oneLine, truncateText } from './text.js';
 
 /** The only decision model this project uses. It generates no text. */
-export const JEV_MODEL = 'vllm-sr/d3-turbo';
+export const JEV_MODEL = 'vllm-sr/mobius-1-flash';
+export const JEV_ORIGIN = 'https://app.vllm-sr.ai';
 
 /** Fixed System One endpoint; the core never performs the network request. */
-export const JEV_ENDPOINT = 'https://decision.vllm-sr.ai/v1/systemone';
+export const JEV_ENDPOINT = JEV_ORIGIN + '/v1/systemone';
 
 export const PHASES = Object.freeze([
   'understand',

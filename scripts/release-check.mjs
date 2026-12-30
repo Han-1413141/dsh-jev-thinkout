@@ -12,7 +12,8 @@ if(Buffer.byteLength(client)>262144)throw Error('Client bundle exceeds 256 KiB')
 const files=execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean);
 if(!files.length)throw Error('Stage the public source before checking the release');
 const allowedDocs=new Set(['docs/user-guide.md','docs/architecture.md','docs/development.md']);
-const allowedImages=new Set(['docs/images/jev-thinkout-progress.png','docs/images/dsh-native-response.png']);
+const allowedImages=new Set(['docs/images/jev-thinkout-progress.png','docs/images/dsh-native-response.png',
+  'docs/images/thinkout-open.png','docs/images/thinkout-end.png']);
 const pngSignature=Buffer.from([137,80,78,71,13,10,26,10]);
 const allowedScripts=new Set(['scripts/build-client.mjs','scripts/release-check.mjs']);
 const problems=[];

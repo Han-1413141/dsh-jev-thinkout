@@ -5,7 +5,7 @@ export function userGoal(event) {
   if (event?.type !== 'user/message') return null;
   const message = event.data?.message ?? event.data;
   if (message?.source?.kind !== 'user') return null;
-  const text = (message.content || []).filter(block => block.type === 'text' && typeof block.text === 'string')
+  const text = (Array.isArray(message.content) ? message.content : []).filter(block => block?.type === 'text' && typeof block.text === 'string')
     .map(block => block.text).join('\n');
   return redactString(text).replace(/\s+/g, ' ').trim().slice(0, 800) || null;
 }

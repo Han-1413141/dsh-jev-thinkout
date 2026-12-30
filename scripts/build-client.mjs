@@ -78,26 +78,22 @@ return {inject:["connection","slots"],apply(ctx){
  slots.inject('plugins.detail.section',()=>slots.register({name:'plugins.detail.section',id:'jev-plugin-usage',order:10},PluginUsage));
  function Progress(props){
   const ref=React.useRef(null);
-  React.useEffect(()=>{
+  React.useLayoutEffect(()=>{
    if(!props.sessionId||!ref.current)return;
-   const ui=mountProgress(ref.current,{load:state(props.sessionId),setMode:setMode(props.sessionId),setAppearance:setAppearance(props.sessionId),setSummaryAppearance:setSummaryAppearance(props.sessionId),setDisplay:setDisplay(props.sessionId),setOutputPolicy:setOutputPolicy(props.sessionId),setFlowDirection:setFlowDirection(props.sessionId),importKey:importKey(props.sessionId),checkKey:checkKey(props.sessionId)});
-   return ()=>ui.dispose();
+   const {sessionId}=props;
+   const chat=mountProgressChat(ref.current,{sessionId});
+   const ui=mountProgress(ref.current,{
+    load:state(sessionId),onSnapshot:chat.update,
+    setMode:setMode(sessionId),setAppearance:setAppearance(sessionId),
+    setSummaryAppearance:setSummaryAppearance(sessionId),setDisplay:setDisplay(sessionId),
+    setOutputPolicy:setOutputPolicy(sessionId),setFlowDirection:setFlowDirection(sessionId),
+    importKey:importKey(sessionId),checkKey:checkKey(sessionId)
+   });
+   return ()=>{chat.dispose();ui.dispose();};
   },[props.sessionId]);
-  return React.createElement("div",{ref,style:{width:"100%",minWidth:0}});
+  return React.createElement("div",{ref,"data-text-interaction-exclude":"",style:{width:"100%",minWidth:0}});
  }
- function ChatProgress(props){
-  const ref=React.useRef(null);
-  React.useEffect(()=>{
-   if(!props.sessionId||!ref.current)return;
-   const ui=mountProgressChat(ref.current,{sessionId:props.sessionId,load:state(props.sessionId)});
-   return ()=>ui.dispose();
-  },[props.sessionId]);
-  return React.createElement("div",{ref,className:"jev-chat-anchor","aria-hidden":"true"});
- }
- slots.inject("conversation.input.dock",function*(){
-  yield slots.register({name:"conversation.input.dock",id:"jev-progress",order:-20},Progress);
-  yield slots.register({name:"conversation.input.dock",id:"jev-chat",order:-19},ChatProgress);
- });
+ slots.inject("conversation.input.dock",()=>slots.register({name:"conversation.input.dock",id:"jev-progress",order:-20},Progress));
 }};
 }});
 `;

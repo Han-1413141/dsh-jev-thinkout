@@ -6,7 +6,6 @@ import path from 'node:path';
 import { userGoal, primeSessionContext } from '../src/session-context.js';
 import { ProgressPipeline } from '../src/pipeline.js';
 import { apply } from '../src/host.js';
-import { SUMMARY_TEMPLATES } from '../src/core/activities.js';
 
 const human = (text,seq=1) => ({type:'user/message',seq,data:{source:{kind:'user'},content:[{type:'text',text}]}});
 const translator={resolve:spec=>spec,translate:async spec=>spec.text};
@@ -28,7 +27,7 @@ function response(request) {
 }
 
 test('only genuine human requests update the goal; runtime notices never replace it',()=>{
-  const pipeline=new ProgressPipeline({sessionId:'s',translator,client:{}});
+  const pipeline=new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,client:{}});
   const log=[human('画一个鹈鹕骑车 SVG 动画'),{type:'user/message',data:{source:{kind:'runtime-context'},content:[{type:'text',text:'Runtime instructions'}]}}];
   const before=JSON.stringify(log);
   primeSessionContext(pipeline,{log});
@@ -46,16 +45,19 @@ test('new request header recovers earlier user goal and exposes first paragraph 
   const endpoints=new Map();
   const connection={fetch:{register:route=>{endpoints.set(route.path,route);}}};
   const ctx={translator,on:(name,fn)=>listeners.set(name,fn),provide:(name,value)=>{services[name]=value;},
-    inject:(_names,fn)=>fn({get:()=>connection}),effect:fn=>cleanup.push(fn())};
+    inject:(_names,fn)=>fn({get:name=>name==='translator'?translator:connection}),effect:fn=>cleanup.push(fn())};
   const oldKey=process.env.JEV_API_KEY;
   process.env.JEV_API_KEY='test-local';
   try {
     await apply(ctx,{storageDir:directory});
+    assert.equal(services.jevProgress.get('s').summaryMode, 'local');
+    services.jevProgress.get('s').setSummaryMode('light');
     const seen=[];
     services.jevProgress.client.decide=async request=>{seen.push(JSON.parse(request.state));return response(request);};
     const session={id:'s',header:{cwd:'F:/another-workspace'},log:[human('Create a pelican riding a bicycle SVG.') ]};
     const before=JSON.stringify(session.log);
     const emit=event=>listeners.get('session/event')(session,event);
+    emit(session.log[0]);
     emit({type:'request/header',data:{header:{config:{provider:'deepseek-official',model:'deepseek-flash'}}}});
     const frames=listeners.get('agent/assistant-stream');
     frames({agent:{session},frame:{type:'start',revision:1,attemptId:'a',turn:1,step:1}});
@@ -92,16 +94,16 @@ test('new request header recovers earlier user goal and exposes first paragraph 
       body:JSON.stringify({type:'client-request',rpcId:'5',method:'jev-progress/summary-appearance',payload:{sessionId:'s',appearance}})}));
     assert.equal((await changeSummary('unknown')).status,400);
     assert.equal((await (await changeSummary('tagged')).json()).result.value.state.summaryAppearance,'tagged');
-    assert.equal(services.jevProgress.get('other').summaryAppearance,'plain');
+    assert.equal(services.jevProgress.get('other').summaryAppearance,'tagged');
     const displayEndpoint=endpoints.get('/api/jev-progress/display');
     const setDisplay=visible=>displayEndpoint.fetch(new Request('http://localhost/api/jev-progress/display',{method:'POST',
       body:JSON.stringify({type:'client-request',rpcId:'4',method:'jev-progress/display',payload:{sessionId:'s',visible}})}));
     assert.equal((await setDisplay('false')).status,400);
     const hidden=await (await setDisplay(false)).json();
     assert.equal(hidden.result.value.state.showStatusBar,false);
-    assert.equal(services.jevProgress.get('other').summaryMode,'light');
+    assert.equal(services.jevProgress.get('other').summaryMode,'local');
     pipeline.dispose();services.jevProgress.sessions.delete('s');
-    assert.equal(services.jevProgress.get('s').summaryMode,'native','mode survives plugin cache restoration');
+    assert.equal(services.jevProgress.get('s').summaryMode,'local','stored history cannot reauthorize network access');
     assert.equal(services.jevProgress.get('s').appearance,'whale');
     assert.equal(services.jevProgress.get('s').summaryAppearance,'tagged');
     assert.equal(services.jevProgress.get('s').showStatusBar,false);
@@ -118,7 +120,7 @@ test('new request header recovers earlier user goal and exposes first paragraph 
 
 test('a streaming burst retains its opening paragraph while the queue remains bounded',async()=>{
   const payloads=[];
-  const pipeline=new ProgressPipeline({sessionId:'s',translator,client:{decide:async req=>{
+  const pipeline=new ProgressPipeline({sessionId:'s',summaryMode:'light',translator,client:{decide:async req=>{
     payloads.push(req);return response(req);
   }}});
   pipeline.onEvent(human('Create SVG animation'));
@@ -130,6 +132,62 @@ test('a streaming burst retains its opening paragraph while the queue remains bo
   assert.equal(JSON.parse(payloads[0].state).excerpt,'Implement animation part 0.');
   assert.equal(pipeline.messages.length,2);
   assert.equal(pipeline.messages[0].kind,'task_summary');
-  assert.equal(pipeline.messages[1].text,SUMMARY_TEMPLATES.produce_files.planned);
+  assert.equal(pipeline.messages[1].text,'正在规划交付文件');
   pipeline.dispose();
+});
+
+test('0.4 works without translator, rejects unavailable providers and ends observation on route change',async t=>{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'jev-04-'));
+  const events = new Map(), endpoints = new Map(), cleanup = [];
+  const connection = {fetch:{register:r=>endpoints.set(r.path,r)}};
+  let service;
+  const ctx = {
+    inject:([name],bind)=>{ if(name==='connection')bind({get:()=>connection}); },
+    on:(name,fn)=>events.set(name,fn),
+    provide:(_,value)=>{service=value;},
+    effect:fn=>cleanup.push(fn()),
+  };
+  t.after(()=>{
+    cleanup.forEach(fn=>fn());
+    assert.equal(path.dirname(dir),path.resolve(os.tmpdir()));
+    assert.ok(path.basename(dir).startsWith('jev-04-'));
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
+  await apply(ctx,{storageDir:dir,naturalSummaries:false,workspace:dir,summaryMode:'light'});
+  const session={id:'case',header:{cwd:dir},log:[human('PRIVATE_CASE')]};
+  const rpc=async(name,args={})=>{
+    const method='jev-progress/'+name;
+    const res=await endpoints.get('/api/'+method).fetch(new Request('http://localhost/api/'+method,{
+      method:'POST',body:JSON.stringify({type:'client-request',rpcId:'fixture',method,payload:{sessionId:session.id,...args}}),
+    }));
+    return (await res.json()).result;
+  };
+  const route=model=>events.get('session/event')(session,{type:'request/header',data:{header:{config:{model,provider:'deepseek-official'}}}});
+  service.client.apiKey='';
+  assert.equal((await rpc('mode',{mode:'jev'})).error.code,'missing_key');
+  assert.equal((await rpc('mode',{mode:'flash'})).error.code,'narrator_unavailable');
+  service.client.apiKey='fixture';
+  assert.equal((await rpc('mode',{mode:'native'})).error.code,'translator_unavailable');
+  assert.equal((await rpc('mode',{mode:'light'})).error.code,'narrator_unavailable');
+  for(const model of ['deepseek-flash','deepseek-v4-pro','deepseek-v4-flash','deepseek-v4-flash-vision-exp']){
+    route(model);const value=(await rpc('state')).value;
+    assert.equal(value.observation,'listening');
+    assert.equal(value.summaryMode,'local');
+    assert.equal(value.state.lightUsage.records,undefined);
+    assert.doesNotMatch(JSON.stringify(value),/PRIVATE_CASE/);
+  }
+  assert.ok((await rpc('mode',{mode:'jev'})).ok);
+  route('unknown');
+  const value=(await rpc('state')).value;
+  assert.equal(value.observation,'unsupported_model');
+  assert.equal(value.summaryMode,'local');
+  assert.equal(value.state.running,false);
+  session.header.cwd=path.dirname(dir);route('deepseek-flash');
+  assert.equal((await rpc('state')).value.observation,'workspace_filtered');
+  session.id='outside';
+  assert.ok((await rpc('mode',{mode:'jev'})).ok);
+  events.get('session/event')(session,human('PRIVATE_FILTERED'));
+  assert.doesNotMatch(JSON.stringify((await rpc('state')).value), /PRIVATE_FILTERED/);
+  route('deepseek-flash');
+  assert.doesNotMatch(JSON.stringify((await rpc('state')).value), /PRIVATE_FILTERED/);
 });

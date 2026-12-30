@@ -127,3 +127,17 @@ test('new later recaps remain at their source step instead of replacing an earli
   reports.offer([update('research','active',{step:7,updateKind:'summary',novel:true,summary:summaries[0].text})]);
   assert.equal(reports.messages.filter(row=>row.kind==='stage_summary').length,2);
 });
+
+test('retry of the same activity cannot revoke the previous committed step',()=>{
+  const reports=new ProgressReports();
+  const first=update('implement','active',{attemptId:'committed'});
+  reports.offer([first]);
+  reports.offer([update('integrate','active',{attemptId:'attempt',step:2})]);
+  reports.offer([update('implement','reported_done',{attemptId:'attempt',step:2})]);
+  reports.cancel('attempt');
+  const valid=reports.messages.filter(m=>!m.cancelled);
+  assert.equal(valid.length,1);
+  assert.equal(valid[0].intent,'active');
+  assert.equal(reports.latest.get(reports.key(first)).attemptId,'committed');
+  reports.dispose();
+});

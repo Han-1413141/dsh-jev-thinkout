@@ -16,4 +16,4 @@ DeepSeek Harness 的名称和图标用于说明宿主集成。本项目由社区
 
 ## JeV Decision API
 
-JeV 是外部服务，不随本仓库分发。API 的使用受[官方服务条款](https://decision.vllm-sr.ai/terms)约束；本项目的 MIT 许可不替代该服务的条款。
+可选的 JeV 筛选使用 System Duo 的 System One 接口。它是独立外部服务，受[官方条款](https://app.vllm-sr.ai/terms)与[隐私声明](https://app.vllm-sr.ai/privacy)约束，仅供符合条件的非商业研究和评估。本项目的 MIT 许可仅适用于项目自身代码。

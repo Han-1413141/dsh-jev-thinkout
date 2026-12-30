@@ -1,7 +1,7 @@
 {
-  "summaryMode": "light",
+  "summaryMode": "local",
   "appearance": "whale",
   "showStatusBar": true,
-  "summaryAppearance": "plain",
+  "summaryAppearance": "tagged",
   "flowDirection": "horizontal"
 }

@@ -35,3 +35,13 @@
 .jev-horizontal-flow[data-direction=vertical] .jev-flow-parent-content{max-height:620px}
 
 .jev-flow-detail-relations{border-block:1px solid var(--dsw-alias-border-l1,#e7edf4);padding:8px 0;margin-bottom:22px;color:#96a5bc;font-size:10px;line-height:1.9}.jev-flow-detail-relations p{margin:5px 0}
+.jev-dialog .jev-caption[hidden],.jev-dialog .jev-expand-all[hidden]{display:none}
+.jev-horizontal-flow .jev-local-flow{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(188px,100%),1fr));align-content:start;padding:12px}
+.jev-horizontal-flow[data-direction=vertical] .jev-local-flow{grid-template-columns:1fr}
+.jev-local-flow .jev-flow-task{min-height:90px;position:relative}
+.jev-local-flow .jev-flow-task::before{content:attr(data-order);position:absolute;top:12px;right:14px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary,#64738b)}
+.jev-local-flow .jev-flow-task-count{margin-top:auto;padding-top:9px}
+@media (min-width:800px){
+  .jev-dialog.jev-flow-dialog:has(.jev-local-flow){width:min(1050px,94vw);height:min(520px,88vh)}
+  .jev-dialog.jev-flow-dialog:has(.jev-horizontal-flow[data-direction=vertical] .jev-local-flow){height:min(800px,90vh)}
+}

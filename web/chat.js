@@ -5,7 +5,7 @@ import { progressIcon, uiIcon } from './icons.js';
  *
  * This module never writes to the host session or model context. It projects
  * the read-only `/api/jev-progress/state` response into plain chat-like DOM
- * siblings, using the public DSH 0.2.1-rc.2 chat flow selectors. The pure
+ * siblings, using DSH's conversation and chat flow attributes. The pure
  * projection, merge, and grouping functions stay independent from the DOM so
  * they can be tested under Node.
  */
@@ -121,18 +121,20 @@ export function projectProgress(payload, { sessionId = '' } = {}) {
   const enabled = value.enabled !== false;
   const configured = value.configured !== false;
   const state = value.state !== null && typeof value.state === 'object' ? value.state : null;
-  const stateSessionId = chatScalar(state?.sessionId);
+  const stateSessionId = typeof state?.sessionId === 'string' ? state.sessionId : chatScalar(state?.sessionId);
   const mismatch = Boolean(wantedSession && stateSessionId && stateSessionId !== wantedSession);
   const result = {
     enabled,
     configured,
-    active: enabled && configured && !mismatch,
+    active: enabled && (configured || state?.modeVersion === 1) && !mismatch,
     sessionId: wantedSession || stateSessionId || '',
     stateSessionId,
     hasState: state !== null,
     mismatch,
     revision: chatStateRevision(state),
     authoritative: Array.isArray(state?.messages),
+    running:state?.running,
+    turn:chatNodeTurn(state),
     presentation: state?.presentation,
     summaryAppearance:(state?.summaryAppearance??value.summaryAppearance)==='tagged'?'tagged':'plain',
     appearance:['orbit','whale','native','none'].includes(state?.appearance??value.appearance)?state?.appearance??value.appearance:'whale',
@@ -141,9 +143,17 @@ export function projectProgress(payload, { sessionId = '' } = {}) {
   if (!result.active || state === null) return result;
 
   // Messages retain every displayed update even when graph stages merge.
-  const nodes = Array.isArray(state.messages) ? state.messages : state.graph?.nodes;
+  // One progress report can contain several distinct activities. Only project
+  // the accepted, public text of each part, never the source excerpt.
+  const nodes = Array.isArray(state.messages) ? state.messages.flatMap(node => {
+    if (node?.kind !== 'progress' || !Array.isArray(node.parts) || !node.parts.length) return [node];
+    return node.parts.map((part, index) => ({
+      ...part, kind:'progress', id:node.id + '/' + (part.activity || index),
+      cancelled:node.cancelled || part.cancelled,
+    }));
+  }) : state.graph?.nodes;
   if (!Array.isArray(nodes)) return result;
-  const latestProgress=[...nodes].reverse().find(node=>(node.kind==='progress'||!node.kind)&&!node.cancelled);
+  const latestProgress=nodes.findLast(node=>node&&(node.kind==='progress'||!node.kind)&&!node.cancelled);
 
   const positions = new Map();
   for (let index = 0; index < nodes.length; index += 1) {
@@ -157,6 +167,8 @@ export function projectProgress(payload, { sessionId = '' } = {}) {
     const step = chatNodeStep(node);
     const message = {
       id,
+      local:node.local===true,
+      placeholder:node.local===true && node.activity==='thinking',
       kind:['task_summary','plan_summary','stage_summary'].includes(node.kind)?node.kind:'progress',
       sessionId: result.sessionId,
       turn,
@@ -203,7 +215,7 @@ export function progressStepLabel(step) {
 
 function sameProgressMessage(left, right) {
   return left.id === right.id &&
-    left.kind === right.kind &&
+    left.kind === right.kind && left.local === right.local && left.placeholder === right.placeholder &&
     left.sessionId === right.sessionId &&
     left.text === right.text &&
     left.turn === right.turn &&
@@ -211,6 +223,7 @@ function sameProgressMessage(left, right) {
     left.canceled === right.canceled &&
     left.phase === right.phase &&
     left.intent === right.intent &&
+    left.sourceAt === right.sourceAt &&
     left.sourceOffset === right.sourceOffset &&
     left.blockIndex === right.blockIndex &&
     left.appearance === right.appearance &&
@@ -236,7 +249,7 @@ function boundedMax(value) {
 export function mergeProgress(previous, next, { maxMessages = JEV_CHAT_MAX_MESSAGES } = {}) {
   if (next === null || typeof next !== 'object') return previous ?? null;
   const limit = boundedMax(maxMessages);
-  if (next.active === false || next.mismatch === true) {
+  if (next.active === false || next.mismatch === true || next.hasState === false) {
     return { ...next, messages: [] };
   }
   if (previous === null || typeof previous !== 'object' || previous.sessionId !== next.sessionId) {
@@ -323,7 +336,6 @@ function createMessageElement(doc, message) {
   const avatar = doc.createElement('span');
   avatar.className = 'jev-chat-avatar';
   avatar.setAttribute('aria-hidden', 'true');
-  avatar.innerHTML=progressIcon(message.appearance);
 
   const main = doc.createElement('div');
   main.className = 'jev-chat-main';
@@ -331,7 +343,7 @@ function createMessageElement(doc, message) {
   head.className = 'jev-chat-head';
   const label = doc.createElement('span');
   label.className = 'jev-chat-label';
-  label.innerHTML = uiIcon('badge');
+  label.textContent = 'JeV';
   label.title='JeV 整理的工作进度';
   label.setAttribute('role','img');
   label.setAttribute('aria-label','JeV 工作进度');
@@ -363,7 +375,7 @@ function updateMessageElement(parts, message) {
   article.dataset.jevAnimate=message.animate?'true':'false';
   parts.nativeTag.hidden=appearance!=='native'||message.kind!=='progress';
   setText(parts.text, message.text);
-  const meta = {task_summary:'任务摘要',plan_summary:'方案',stage_summary:'阶段小结'}[message.kind]??'';
+  const meta = {task_summary:'任务摘要',plan_summary:'方案',progress:'进展转述',stage_summary:'阶段小结'}[message.kind]??'';
   setText(parts.meta, meta);
   parts.meta.hidden = meta === '';
   const clock = chatClock(message.time);
@@ -381,6 +393,12 @@ function updateMessageElement(parts, message) {
 }
 
 function syncThread(doc, thread, messages) {
+  if (thread.lastMode === thread.mode && thread.lastFolded === thread.folded && thread.order.length === messages.length &&
+      messages.every((message, i) => thread.order[i] === message.id && thread.messages.get(message.id)?.message === message)) {
+    return;
+  }
+  thread.lastMode = thread.mode;
+  thread.lastFolded = thread.folded;
   const desired = new Set();
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
@@ -409,60 +427,82 @@ function syncThread(doc, thread, messages) {
 }
 
 function updateThreadDisclosure(thread) {
-  const collapsible = thread.folded && thread.order.length > 4;
-  const hiddenCount = collapsible && !thread.expanded ? thread.order.length - 3 : 0;
+  const ended = thread.mode === 'ended';
+  const collapsible = ended || (thread.mode !== 'live' && thread.folded && thread.order.length > 1);
+  const hiddenCount = collapsible && !thread.expanded ? thread.order.length - (ended ? 0 : 1) : 0;
   thread.toggle.hidden = !collapsible;
   thread.toggle.setAttribute('aria-expanded', String(thread.expanded));
-  setText(thread.toggle, !collapsible ? '' : thread.expanded ? '收起较早进展' : `展开此前 ${thread.order.length - 3} 条进展`);
+  setText(thread.toggle, !collapsible ? '' : thread.expanded ? '收起较早进展' : `展开此前 ${thread.order.length - 1} 条进展`);
+  if (ended) {
+    const kinds = new Set(thread.order.map(id => thread.messages.get(id).message.kind));
+    const label = kinds.has('stage_summary') ? '进展与阶段小结' : '任务进展';
+    setText(thread.toggle, 'JeV · ' + label + '（' + thread.order.length + '）');
+    thread.toggle.setAttribute('aria-label', (thread.expanded ? '收起' : '展开') + thread.toggle.textContent);
+  } else thread.toggle.removeAttribute('aria-label');
   thread.el.dataset.jevFoldedSource = String(thread.folded);
+  thread.el.dataset.mode = thread.mode ?? 'legacy';
   for (let index = 0; index < thread.order.length; index++) {
     thread.messages.get(thread.order[index]).parts.article.hidden = index < hiddenCount;
   }
 }
 
+function displayed(element) {
+  if (!element || element.closest('[hidden], [data-chat-motion="collapse"], [data-chat-empty]')) return false;
+  return element.getClientRects().length > 0 &&
+    (typeof element.checkVisibility !== 'function' || element.checkVisibility({ visibilityProperty: true }));
+}
+
+function reasoningParagraph(body, offset) {
+  // DSH renders the slot wrapper with display:contents, so it has no rects.
+  // Measure the actual Markdown block. Ignore previously injected summaries.
+  let length = 0;
+  let last;
+  for (const block of body.querySelectorAll('p,pre,ul,ol,h1,h2,h3,h4,h5,h6')) {
+    if (block.closest('[data-jev-chat-thread]') || block.parentElement?.closest('p,pre,ul,ol')) continue;
+    // The source offset includes the blank line between Markdown paragraphs.
+    if (last) length++;
+    last = block;
+    length += block.textContent.length + 1;
+    if (length >= offset) break;
+  }
+  return displayed(last) ? last : null;
+}
+
 /** Match source order without moving or changing any native thinking content. */
-export function findProgressAnchor(flow,message) {
-  const rows=[...flow.querySelectorAll('[data-chat-flow-kind]')].filter(row=>
-    row.getAttribute('data-chat-turn')===String(message.turn));
-  if(message.kind==='task_summary') {
-    const user=rows.find(row=>['user','steering','turn-trigger'].includes(row.getAttribute('data-chat-flow-kind')));
-    return {el:user??rows[0],after:!!user};
+export function findProgressAnchor(flow, message, turnRows) {
+  const rows = turnRows ?? [...flow.querySelectorAll('[data-chat-flow-kind]')].filter(row =>
+    row.getAttribute('data-chat-turn') === String(message.turn));
+  const kind = row => row.getAttribute('data-chat-flow-kind');
+  if (message.kind === 'task_summary') {
+    const user = rows.find(row => ['user', 'steering', 'turn-trigger'].includes(kind(row)));
+    return { el: user ?? rows[0], after: !!user };
   }
-  const displayed=element=>{
-    if(!element?.getClientRects().length)return false;
-    for(let parent=element;parent&&parent!==flow;parent=parent.parentElement)
-      if(parent.hasAttribute('hidden'))return false;
-    return typeof element.checkVisibility!=='function'||element.checkVisibility();
-  };
-  const matching=rows.filter(row=>row.getAttribute('data-chat-flow-kind')==='assistant-step'&&
+  const matching = rows.filter(row => kind(row) === 'assistant-step' &&
     row.getAttribute('data-chat-node-key')?.endsWith(`assistant-step${message.turn}:${message.step}`));
-  const row=matching.find(row=>row.getAttribute('data-chat-group-part')==='reasoning')??matching[0];
-  if(row) {
-    if(displayed(row)) {
-      const bodies=[...row.querySelectorAll('[data-slot="conversation.chat.reasoning.body"]')];
-      const body=bodies[Math.min(Number(message.blockIndex)||0,Math.max(0,bodies.length-1))];
-      if(body&&displayed(body)) {
-        const paragraphs=[...body.querySelectorAll('p,pre,ul,ol,h1,h2,h3')].filter(el=>
-          !el.closest('[data-jev-chat-thread]')&&!el.parentElement?.closest('p,pre,ul,ol'));
-        let length=0;
-        const paragraph=paragraphs.find(el=>{length+=el.textContent.length+1;return length>=(message.sourceOffset??0);})??paragraphs.at(-1);
-        if(paragraph)return {el:paragraph,after:true};
-      }
-      // A collapsed raw thought still has a visible preview row. Insert after
-      // that row, between this thought and subsequent thoughts/tools.
-      return {el:row,after:true};
-    }
-    // Standard mode folds many source steps into one header. Their public
-    // summaries share a compact block, rather than separate chat-message gaps.
-    const group=row.closest('[data-chat-group-key]')??row;
-    if(displayed(group))return {el:group,after:true,folded:true};
-    // A completed turn may hide the group as well. Use the visible turn
-    // disclosure instead of leaving an orphan block beside hidden content.
-    const disclosure=rows.find(candidate=>
-      candidate.getAttribute('data-chat-flow-kind')==='turn-process'&&displayed(candidate));
-    return {el:disclosure??group,after:true,folded:true};
+  const row = matching.find(row => row.getAttribute('data-chat-group-part') === 'reasoning') ?? matching[0];
+  if (!row) {
+    return { el: rows.find(row => kind(row) === 'turn-tail') ?? rows.at(-1), after: false };
   }
-  return {el:rows.find(row=>row.getAttribute('data-chat-flow-kind')==='turn-tail')??rows.at(-1),after:false};
+  if (displayed(row)) {
+    // Collapsed thoughts have a disclosure but no body slot. Index the
+    // disclosures first so a later open thought cannot absorb an earlier one.
+    const thoughts = row.querySelectorAll('[data-variant="think"]');
+    const index = Math.max(0, Number(message.blockIndex) || 0);
+    const thought = thoughts[Math.min(index, thoughts.length - 1)];
+    const bodies = (thought ?? row).querySelectorAll('[data-slot="conversation.chat.reasoning.body"]');
+    const body = bodies[thought ? 0 : Math.min(index, bodies.length - 1)];
+    const paragraph = body && reasoningParagraph(body, message.sourceOffset ?? 0);
+    if (paragraph) return { el: paragraph, after: true };
+    if (!thought || displayed(thought)) return { el: thoughts.length > 1 ? thought : row, after: true };
+  }
+  // Standard mode groups source rows. Whole-turn folding hides even the
+  // group, leaving the process disclosure or the final answer visible.
+  const group = row.closest('[data-chat-group-key]');
+  if (displayed(group)) return { el: group, after: true, folded: true };
+  const disclosure = rows.find(candidate => kind(candidate) === 'turn-process' && displayed(candidate));
+  if (disclosure) return { el: disclosure, after: true, folded: true };
+  const answer = rows.find(candidate => kind(candidate) === 'assistant-step' && displayed(candidate));
+  return { el: answer ?? rows.at(-1), after: false, folded: true };
 }
 
 /** Co-located summaries are one paragraph block; source rows stay untouched. */
@@ -489,92 +529,95 @@ export function groupAnchoredProgress(messages, resolveAnchor) {
   return groups;
 }
 
+let chatThreadSequence = 0;
+// A narrow/wide layout change can replace the dock without changing the
+// document. Keep only turn keys, never message text or cross-page storage.
+const openTurnsByDocument = new WeakMap();
+function openTurns(doc, sessionId) {
+  if (!openTurnsByDocument.has(doc)) openTurnsByDocument.set(doc,new Map());
+  const sessions = openTurnsByDocument.get(doc);
+  if (!sessions.has(sessionId)) {
+    if (sessions.size >= 32) sessions.delete(sessions.keys().next().value);
+    sessions.set(sessionId,new Set());
+  }
+  return sessions.get(sessionId);
+}
+
+function compareSummaries(a, b) {
+  return (Number(a.turn) - Number(b.turn)) ||
+    (a.local && b.local && a.step === b.step ? Number(a.kind==='stage_summary') - Number(b.kind==='stage_summary') : 0) ||
+    ((a.sourceAt ?? a.time ?? 0) - (b.sourceAt ?? b.time ?? 0)) ||
+    ((Number(a.step) || 0) - (Number(b.step) || 0)) ||
+    ((a.blockIndex ?? 0) - (b.blockIndex ?? 0)) ||
+    ((a.sourceOffset ?? 0) - (b.sourceOffset ?? 0));
+}
+
 /**
- * Mount the UI-only progress projection. The returned disposer removes every
- * observer, timer, and inserted node. It never calls a session mutation API.
- *
+ * Project the same accepted snapshots as the dock. No additional RPC or timer.
+ * Each dock only controls the transcript in its own conversation occurrence.
  * @param {Element} container dock-owned anchor.
- * @param {{sessionId: string, load: () => Promise<unknown>, pollMs?: number, maxMessages?: number}} options
+ * @param {{sessionId: string, maxMessages?: number}} options
  */
-export function mountProgressChat(container, options = {}) {
+export function mountProgressChat(container, { sessionId, maxMessages } = {}) {
   const doc = container?.ownerDocument;
-  const sessionId = typeof options.sessionId === 'string' ? options.sessionId : '';
-  if (container === null || container === undefined || doc === null || doc === undefined ||
-      sessionId === '' || typeof options.load !== 'function') {
-    return { render() {}, dispose() {} };
+  const root = container?.closest('[data-conversation-session]');
+  if (!doc || !sessionId || !root || root.getAttribute('data-conversation-session') !== sessionId) {
+    return { update() {}, render() {}, dispose() {} };
   }
   const win = doc.defaultView;
   const timers = win ?? globalThis;
-  const pollMs = Number.isFinite(options.pollMs) ? Math.max(500, Math.min(60000, Math.trunc(options.pollMs))) : 1500;
-  const maxMessages = boundedMax(options.maxMessages);
   const hasRaf = typeof win?.requestAnimationFrame === 'function' && typeof win?.cancelAnimationFrame === 'function';
-
-  const hostRoot = doc.createElement('div');
-  hostRoot.className = 'jev-chat-root';
-  hostRoot.setAttribute('data-jev-chat-root', '');
-  hostRoot.hidden = true;
-  container.append(hostRoot);
-
   let disposed = false;
   let projection = null;
-  let lastFlow = null;
-  let pollTimer = null;
-  let scheduled = 0;
-  let running = false;
+  let scheduled = null;
   const threads = new Map();
-  const expandedGroups = new Map();
-  const observer = typeof win?.MutationObserver === 'function' && doc.body !== null
-    ? new win.MutationObserver(mutations => {
-      if (disposed) return;
-      if (mutations.length > 0 && mutations.every(isOwnMutation)) return;
-      schedule();
-    })
-    : null;
+  const expandedGroups = openTurns(doc,sessionId);
 
-  function isOwnNode(node) {
-    if (node === hostRoot) return true;
-    if (node === null || node === undefined || node.nodeType !== 1) return false;
-    return typeof node.closest === 'function' &&
-      (node.closest('[data-jev-chat-root]') !== null || node.closest('[data-jev-chat-thread]') !== null);
-  }
-
-  function isOwnMutation(mutation) {
-    if (isOwnNode(mutation.target)) return true;
-    const changed = [...mutation.addedNodes, ...mutation.removedNodes];
-    return changed.length > 0 && changed.every(isOwnNode);
-  }
-
-  function findSessionRoot() {
-    if (typeof container.closest === 'function') {
-      const nearest = container.closest('[data-conversation-session]');
-      if (nearest !== null && nearest.getAttribute('data-conversation-session') === sessionId) return nearest;
+  function affectsChat(mutation) {
+    const target = mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement;
+    if (!target || container.contains(target) || target.closest('[data-jev-chat-thread]')) return false;
+    if (target.closest('[data-conversation-session]') !== root && target !== root) return false;
+    const inFlow = !!target.closest('[data-chat-flow]');
+    if (mutation.type === 'childList') {
+      const changed = [...mutation.addedNodes, ...mutation.removedNodes];
+      if (changed.every(node => node.nodeType === 1 && node.hasAttribute('data-jev-chat-thread'))) {
+        // Ignore our own reordering, but restore a thread dropped by the host.
+        return [...threads.values()].some(thread => !thread.el.isConnected);
+      }
+      if (!inFlow && changed.some(node => node.nodeType === 1 &&
+          (node.hasAttribute('data-chat-flow') || node.querySelector('[data-chat-flow]')))) return true;
     }
-    for (const root of doc.querySelectorAll('[data-conversation-session]')) {
-      if (root.getAttribute('data-conversation-session') === sessionId) return root;
+    return target === root || mutation.attributeName === 'data-chat-flow' || inFlow;
+  }
+
+  function findRowHost() {
+    if (root.getAttribute('data-conversation-session') !== sessionId || !root.contains(container)) return null;
+    for (const column of root.querySelectorAll('[data-chat-flow]')) {
+      if (column.closest('[data-conversation-session]') !== root) continue;
+      for (const child of column.children) {
+        if (child.getAttribute('data-slot') === 'conversation.chat.flow') return child;
+      }
+      return column;
     }
     return null;
   }
 
-  function findRowHost() {
-    const root = findSessionRoot();
-    if (root === null) return null;
-    const column = root.querySelector('[data-chat-flow]');
-    if (column === null) return null;
-    for (const child of column.children) {
-      if (child.getAttribute('data-slot') === 'conversation.chat.flow') return child;
-    }
-    return column;
+  function clearThreads() {
+    for (const thread of threads.values()) thread.el.remove();
+    threads.clear();
   }
 
   function ensureThread(group) {
     let thread = threads.get(group.key);
     if (thread !== undefined) {
       thread.folded = group.folded === true;
+      thread.mode = group.mode;
       return thread;
     }
     const el = doc.createElement('div');
     el.className = 'jev-chat-thread';
     el.setAttribute('data-jev-chat-thread', '');
+    el.setAttribute('data-text-interaction-exclude', '');
     el.setAttribute('data-jev-chat-key', group.key);
     const toggle = doc.createElement('button');
     toggle.className = 'jev-summary-disclosure';
@@ -582,154 +625,163 @@ export function mountProgressChat(container, options = {}) {
     toggle.hidden = true;
     const list = doc.createElement('div');
     list.className = 'jev-chat-list';
-    list.id = `jev-summaries-${chatHash(`${sessionId}:${group.key}`)}`;
+    list.id = `jev-summaries-${++chatThreadSequence}`;
     list.setAttribute('role', 'log');
     list.setAttribute('aria-live', 'polite');
     list.setAttribute('aria-relevant', 'additions text');
     toggle.setAttribute('aria-controls', list.id);
     el.append(toggle, list);
     thread = {
-      el, list, toggle, messages: new Map(), order: [],
+      el, list, toggle, messages: new Map(), order: [], mode:group.mode,
       folded: group.folded === true,
-      expanded: expandedGroups.get(group.key) === true,
+      expanded: expandedGroups.has(group.key),
     };
     toggle.onclick = () => {
       thread.expanded = !thread.expanded;
-      expandedGroups.set(group.key, thread.expanded);
+      if (thread.expanded) expandedGroups.add(group.key);
+      else expandedGroups.delete(group.key);
       updateThreadDisclosure(thread);
     };
     threads.set(group.key, thread);
     return thread;
   }
 
-  function visibleGroups(groups, turns) {
-    const explicit = groups.filter(group => group.turn !== null);
-    const matched = explicit.filter(group => turns.has(String(group.turn)));
-    const tails = groups.filter(group => group.turn === null);
-    if (turns.size === 0 && explicit.length > 0 && tails.length === 0) {
-      // Compatibility fallback: if Codex's turn field is not in this host's DOM
-      // shape yet, render the filtered text at the live tail instead of hiding
-      // progress entirely. Association is still carried by data attributes.
-      return { matched: [], tail: groups.flatMap(group => group.messages) };
-    }
-    return { matched, tail: tails.flatMap(group => group.messages) };
-  }
-
   function render() {
     if (disposed) return;
-    try {
-      const flow = findRowHost();
-      if (flow === null) return;
-      if (flow !== lastFlow) {
-        lastFlow = flow;
-        for (const thread of threads.values()) flow.append(thread.el);
-      }
-      const groups = (projection?.messages??[]).filter(message=>message.kind!=='progress')
-        .slice().sort((a,b)=>(Number(a.turn)-Number(b.turn))||((a.sourceAt??a.time??0)-(b.sourceAt??b.time??0))||((Number(a.step)||0)-(Number(b.step)||0))||((a.sourceOffset??0)-(b.sourceOffset??0)))
-        .map(message=>({key:message.id,turn:message.turn,messages:[message]}));
-      const turns = new Set();
-      for (const child of flow.querySelectorAll('[data-chat-turn]')) {
-        const turn = child.getAttribute('data-chat-turn');
-        if (turn !== null) turns.add(turn);
-      }
-      const { matched, tail } = visibleGroups(groups, turns);
-      const active = new Set(),afterAnchors=new Map();
-      const anchored = groupAnchoredProgress(matched.flatMap(group=>group.messages),
-        message=>findProgressAnchor(flow,message));
+    const flow = findRowHost();
+    if (!flow || !projection?.messages.length) {
+      clearThreads();
+      return;
+    }
+    const byTurn = new Map();
+    for (const row of flow.querySelectorAll('[data-chat-flow-kind]')) {
+      if (row.closest('[data-conversation-session]') !== root) continue;
+      const turn = row.getAttribute('data-chat-turn');
+      if (turn === null) continue;
+      if (!byTurn.has(turn)) byTurn.set(turn, []);
+      byTurn.get(turn).push(row);
+    }
 
-      for (const group of anchored) {
-        const thread = ensureThread(group);
-        active.add(group.key);
-        syncThread(doc, thread, group.messages);
-        const anchor = group.anchor;
-        if(anchor.el) {
-          if(anchor.after) {
-            const cursor=afterAnchors.get(anchor.el)??anchor.el;
-            if(cursor.nextElementSibling!==thread.el)cursor.after(thread.el);
-            afterAnchors.set(anchor.el,thread.el);
-          }
-          else if(anchor.el.previousElementSibling!==thread.el)anchor.el.before(thread.el);
-        } else if(!thread.el.isConnected)flow.append(thread.el);
+    // History is paged. Wait for the correct turn instead of placing old
+    // summaries at the tail during a remount or a session switch.
+    const matched = projection.messages.filter(message => byTurn.has(message.turn));
+    const tail = projection.messages.filter(message => message.turn === null);
+    const groups = [];
+    for (const turnGroup of groupProgressMessages(matched)) {
+      const rows = byTurn.get(turnGroup.turn);
+      const live = projection.running === true &&
+        (projection.turn === null || projection.turn === turnGroup.turn);
+      if (projection.running !== undefined && !live) {
+        // The ended turn owns a single disclosure outside native hidden groups.
+        // Keeping the key stable also preserves a manual reopen on late updates.
+        const kind = row => row.getAttribute('data-chat-flow-kind');
+        const process = rows.find(row => kind(row) === 'turn-process' && displayed(row));
+        const user = rows.findLast(row => ['user','steering','turn-trigger'].includes(kind(row)) && displayed(row));
+        const anchor = process ?? user;
+        const first = rows.find(displayed) ?? rows[0];
+        groups.push({ ...turnGroup, mode:'ended', anchor:anchor ? { el:anchor, after:true } :
+          { el:first.closest('[data-chat-group-key]') ?? first, after:false } });
+        continue;
       }
+      for (const group of groupAnchoredProgress(turnGroup.messages, message =>
+        findProgressAnchor(flow, message, rows))) {
+        if (live) group.mode = 'live';
+        groups.push(group);
+      }
+    }
+    if (tail.length) groups.push({ key:'tail', messages:tail, anchor:{},
+      mode:projection.running === false ? 'ended' : 'live' });
 
-      if (tail.length > 0) {
-        const thread = ensureThread({ key: 'tail', turn: null });
-        active.add('tail');
-        syncThread(doc, thread, tail);
+    const active = new Set();
+    const afterAnchors = new Map();
+    for (const group of groups) {
+      const thread = ensureThread(group);
+      active.add(group.key);
+      syncThread(doc, thread, group.messages);
+      const anchor = group.anchor;
+      if (!anchor.el) {
         if (flow.lastElementChild !== thread.el) flow.append(thread.el);
+      } else if (anchor.after) {
+        const cursor = afterAnchors.get(anchor.el) ?? anchor.el;
+        if (cursor.nextElementSibling !== thread.el) cursor.after(thread.el);
+        afterAnchors.set(anchor.el, thread.el);
+      } else if (anchor.el.previousElementSibling !== thread.el) {
+        anchor.el.before(thread.el);
       }
-
-      for (const [key, thread] of threads) {
-        if (active.has(key)) continue;
-        thread.el.remove();
-        threads.delete(key);
-      }
-    } catch {
-      // Progress is an optional UI layer; it must never break the chat view.
+    }
+    for (const [key, thread] of threads) {
+      if (active.has(key)) continue;
+      thread.el.remove();
+      threads.delete(key);
     }
   }
 
   function schedule() {
-    if (disposed || scheduled !== 0) return;
+    if (disposed || doc.hidden || scheduled !== null || !projection?.messages.length) return;
     const run = () => {
-      scheduled = 0;
+      scheduled = null;
       render();
     };
     scheduled = hasRaf ? win.requestAnimationFrame(run) : timers.setTimeout(run, 16);
   }
 
   function cancelScheduled() {
-    if (scheduled === 0) return;
+    if (scheduled === null) return;
     if (hasRaf) win.cancelAnimationFrame(scheduled);
     else timers.clearTimeout(scheduled);
-    scheduled = 0;
+    scheduled = null;
   }
 
-  async function poll() {
-    if (disposed || running) return;
-    running = true;
-    try {
-      const next = projectProgress(await options.load(), { sessionId });
-      if (disposed) return;
-      projection = mergeProgress(projection, next, { maxMessages });
-      render();
-    } catch {
-      // Keep the last projection and retry silently; error details never enter
-      // the user transcript.
-    } finally {
-      running = false;
-      if (!disposed) pollTimer = timers.setTimeout(poll, pollMs);
+  function update(payload) {
+    if (disposed) return;
+    const next = projectProgress(payload, { sessionId });
+    const detailed = new Set(next.messages.filter(m => !m.canceled && m.kind==='progress' && !m.placeholder).map(m => m.turn));
+    next.messages = next.messages.filter(m => !m.canceled && !(m.placeholder && detailed.has(m.turn)));
+    const sameTurn = projection?.running === next.running && projection?.turn === next.turn;
+    const previous = projection?.messages ?? [];
+    projection = mergeProgress(projection, next, { maxMessages });
+    const messages = projection.messages.sort(compareSummaries);
+    if (sameTurn && previous.length === messages.length && previous.every((message, i) => messages[i] === message)) return;
+    const current = new Set(messages.flatMap(message => [message.id, message.groupKey]));
+    if (next.running && next.turn != null) expandedGroups.delete('turn:' + next.turn);
+    if (next.hasState) for (const key of expandedGroups) if (!current.has(key)) expandedGroups.delete(key);
+    if (messages.length) schedule();
+    else {
+      cancelScheduled();
+      clearThreads();
     }
   }
 
-  const observeRoot = doc.body ?? doc.documentElement;
-  if (observer !== null && observeRoot !== null) {
-    observer.observe(observeRoot, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-chat-turn', 'data-chat-flow', 'data-slot','data-expanded','data-turn-process-hidden','hidden','aria-expanded','data-preview','data-group-expanded-mode'],
-    });
+  function visibilityChanged() {
+    if (doc.hidden) cancelScheduled();
+    else schedule();
   }
-  schedule();
-  void poll();
 
+  const observer = win?.MutationObserver && new win.MutationObserver(mutations => {
+    if (projection?.messages.length && mutations.some(affectsChat)) schedule();
+  });
+  observer?.observe(root, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+    attributeFilter: [
+      'data-conversation-session', 'data-chat-turn', 'data-chat-flow', 'data-chat-flow-kind',
+      'data-chat-node-key', 'data-chat-group-part', 'data-chat-motion', 'data-chat-empty',
+      'data-slot', 'data-expanded', 'data-turn-process-hidden', 'hidden', 'aria-expanded',
+      'data-preview', 'data-group-expanded-mode',
+    ],
+  });
+  doc.addEventListener('visibilitychange', visibilityChanged);
   return {
+    update,
     render,
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (observer !== null) observer.disconnect();
+      observer?.disconnect();
+      doc.removeEventListener('visibilitychange', visibilityChanged);
       cancelScheduled();
-      if (pollTimer !== null) {
-        timers.clearTimeout(pollTimer);
-        pollTimer = null;
-      }
-      for (const thread of threads.values()) thread.el.remove();
-      threads.clear();
-      expandedGroups.clear();
-      hostRoot.remove();
-      lastFlow = null;
+      clearThreads();
       projection = null;
     },
   };

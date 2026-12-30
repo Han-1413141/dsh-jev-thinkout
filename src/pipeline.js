@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { localRecap, localSubject, localTitle, localTool, localTopic } from './local-progress.js';
 import { LineSegmenter } from './core/line-segmenter.js';
 import { ProgressState } from './core/progress-state.js';
 import { redactString } from './core/redact.js';
@@ -5,8 +7,9 @@ import { normalizeKey, stableId } from './core/text.js';
 import { classifySummaries } from './summary-classify.js';
 import { userGoal } from './session-context.js';
 import { ProgressReports } from './progress-reports.js';
-import { buildSummary, fallbackStatus } from './core/activities.js';
+import { buildSummary, fallbackStatus, ACTIVITY_LABELS, ACTIVITY_PHASES } from './core/activities.js';
 import { normalizeOutputPolicy } from './output-policy.js';
+import { JEV_MODEL } from './core/questions.js';
 import { LightUsage } from './light-usage.js';
 
 const PHASE_LABELS = { understand:'理解需求', research:'查阅资料', plan:'制定方案', implement:'实现功能', verify:'验证结果', debug:'排查问题', deliver:'整理交付', other:'处理任务' };
@@ -30,10 +33,13 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
   signal.addEventListener('abort', abort, { once:true });
 });
 
+export const MODES = Object.freeze(['local', 'flash', 'jev', 'light', 'native']);
+export const usesJeV = mode => ['jev','light','native'].includes(mode);
+
 export class ProgressPipeline {
-  constructor({ sessionId, client, translator, narrator, summaryMode='light', appearance='whale', summaryAppearance='plain', showStatusBar=true, flowDirection='horizontal', outputPolicy, onChange = () => {}, now = Date.now, maxNodes = 120 }) {
+  constructor({ sessionId, client, translator, narrator, summaryMode='local', appearance='whale', summaryAppearance='tagged', showStatusBar=true, flowDirection='horizontal', outputPolicy, onChange = () => {}, now = Date.now, maxNodes = 120 }) {
     Object.assign(this, { sessionId, client, translator, narrator, onChange, now, provider:'deepseek-official' });
-    this.summaryMode=summaryMode==='native'?'native':'light';
+    this.summaryMode=MODES.includes(summaryMode)?summaryMode:'local';
     this.appearance=['orbit','whale','native','none'].includes(appearance)?appearance:'whale';
     this.summaryAppearance=summaryAppearance==='tagged'?'tagged':'plain';
     this.showStatusBar=showStatusBar!==false;
@@ -49,7 +55,7 @@ export class ProgressPipeline {
     this.evidence = [];
     this.tools = new Map();
     this.lightUsage=new LightUsage();
-    this.jevUsage=new LightUsage('vllm-sr/d3-turbo');
+    this.jevUsage=new LightUsage(JEV_MODEL);
     this.lastNodeId = null;
     this.lastActivity = now();
     this.lastProgress = 0;
@@ -68,11 +74,15 @@ export class ProgressPipeline {
     this.taskEpoch = 0;
     this.activeBatch = null;
     this.generation = 0;
+    this.contextId = randomUUID();
     this.title = '当前任务';
     this.taskGoal = '';
     this.goalSeq = null;
     this.previousExcerpt = '';
     this.turn = null;
+    this.localStatus = '';
+    this.localTopics = new Set();
+    this.lightCalls = 0;
     this.lastPublicMessage = '';
     this.finalReconciliation = null;
     this.refinements = new Map();
@@ -80,6 +90,7 @@ export class ProgressPipeline {
   }
 
   get messages() {return this.reports.messages;}
+  get flashLimit() { return {less:2,standard:4,more:8}[this.outputPolicy.frequency] ?? 4; }
   setRunning(running) { this.running = running; this.lastActivity = this.now(); if(!running&&!this.busy)this.reports.flush(true);this.changed(); }
   changed() { if (!this.disposed) this.onChange(this.snapshot()); }
 
@@ -93,11 +104,13 @@ export class ProgressPipeline {
     this.graph.lastUpdatedAt=state.graph.lastUpdatedAt;
     this.reports.restore(state.messages,state.messageSequence);
     this.lastNodeId=this.graph.nodes.at(-1)?.id??null;
+    this.turn = state.turn ?? this.graph.nodes.at(-1)?.turn ?? null;
     this.lastProgress=Number(state.lastProgress)||0;
     this.title=typeof state.title==='string'?state.title.slice(0,80):this.title;
-    this.taskGoal=typeof state.taskGoal==='string'?redactString(state.taskGoal).slice(0,800):'';
+    // Reopening a previous display must not supply a private goal for later calls.
+    this.taskGoal = '';
     this.goalSeq=Number.isSafeInteger(state.goalSeq)?state.goalSeq:null;
-    if(['light','native'].includes(state.summaryMode))this.summaryMode=state.summaryMode;
+    // Display history survives reload; permission to send content never does.
     if(['orbit','whale','native','none'].includes(state.appearance))this.appearance=state.appearance;
     if(state.outputPolicy)this.outputPolicy=normalizeOutputPolicy(state.outputPolicy);
     this.lightUsage.restore(state.lightUsage);
@@ -112,10 +125,38 @@ export class ProgressPipeline {
   }
   setOutputPolicy(policy) {this.outputPolicy=normalizeOutputPolicy(policy);this.changed();}
   setSummaryMode(mode) {
-    if(!['light','native'].includes(mode))throw Error('invalid_summary_mode');
+    if(!MODES.includes(mode))throw Error('invalid_summary_mode');
     if(this.summaryMode===mode)return;
-    this.summaryMode=mode;
-    for(const entry of this.refinements.values())entry.controller.abort();
+    const open = [...this.attempts.entries()].filter(([, a]) => !a.committed && !a.controller.signal.aborted);
+    // Discard the unfinished line when changing modes, including its suffix.
+    // Carry only the private-key and code-fence flags across the boundary.
+    const blocks = [...this.segmenters.entries()];
+    this.cancelPending(false);
+    for (const [key, attempt] of open) {
+      const next = { ...attempt, controller:new AbortController(), observed:false };
+      this.attempts.set(key, next);
+      for (const [id, block] of blocks) if (block.attempt === attempt) {
+        this.segmenters.set(id, { ...block, attempt:next, skip:block.skip || !!block.segmenter.pending,
+          segmenter:new LineSegmenter({ maxLineLength:16000 }) });
+      }
+    }
+    this.localStatus = '';
+    this.localTopics.clear();
+    this.previousExcerpt = '';
+    this.lastPublicMessage = '';
+    this.evidence = [];
+    this.tools.clear();
+    this.issue = null;
+    this.summaryMode = mode;
+    // History remains visible. No prompt, task, prior node or summary is
+    // eligible as service context across a change of processing permission.
+    this.contextId = randomUUID();
+    this.lastNodeId = null;
+    this.reports.latest.clear();
+    this.title = localTitle(this.taskGoal);
+    this.taskGoal = '';
+    this.goalSubject = undefined;
+    this.graph.tasks = [];
     this.changed();
   }
   setAppearance(appearance) {
@@ -129,6 +170,53 @@ export class ProgressPipeline {
   setDisplay(visible) {
     if(typeof visible!=='boolean')throw Error('invalid_display');
     this.showStatusBar=visible;this.changed();
+  }
+
+  usesLocalFilter() {
+    return !usesJeV(this.summaryMode) || this.client?.apiKey === '';
+  }
+
+  // Local filtering and optional Flash rewriting have separate permissions.
+  observeLocal(activity, text, { attempt, at = this.now(), subject, excerpt, blockIndex, sourceOffset } = {}) {
+    const turn = attempt?.turn ?? this.turn;
+    const phase = ACTIVITY_PHASES[activity] ?? ({compare:'plan', search:'research', command:'implement'})[activity] ?? 'understand';
+    this.localStatus = text;
+    if (this.localTopics.has(activity)) return;
+    // The introductory focus already describes this subject. Keep the
+    // independent review slot available for a genuinely different subject.
+    if (activity === 'review' && this.localTopics.has('focus') && subject === this.goalSubject) return;
+    this.localTopics.add(activity);
+    const update = {
+      activity, phase, text, subject, turn, goalSeq:this.goalSeq, intent:'active',
+      step:attempt?.step, attemptId:attempt?.id, sourceAt:at, at:this.now(),
+      relation:'unrelated', local:true, contextId:this.contextId, blockIndex, sourceOffset,
+    };
+    if (this.reports.has(update)) return;
+    const { node } = this.graph.apply({
+      ok:true, phase:{value:phase}, intent:{value:'active'},
+      relation:{value:'unrelated'}, sentence:{text},
+    });
+    if (!node) return;
+    const stored = this.graph.nodes.at(-1);
+    Object.assign(stored, { turn, goalSeq:this.goalSeq, activity, contextId:this.contextId,
+      attemptId:update.attemptId, step:update.step, local:true });
+    this.lastNodeId = node.id;
+    update.nodeId = node.id;
+    this.reports.offer([update]);
+    if (!attempt || activity === 'thinking') return;
+    const rows = [...this.reports.latest.values()].filter(row => row.local && row.turn === turn &&
+      row.goalSeq === this.goalSeq && row.activity !== 'thinking');
+    const recap = localRecap(rows);
+    if (recap) {
+      this.reports.publishSummary({ ...update, summary:recap, updateKind:'milestone' });
+    }
+    if (this.summaryMode === 'flash' && this.narrator && excerpt) {
+      this.refine({
+        item:{attempt, text:redactString(excerpt).slice(0,3000), taskGoal:this.title},
+        decision:{activity:{value:activity},intent:{value:'active'},novel:true,updateKind:'milestone'},
+        update:{...update,novel:true,updateKind:'milestone'},
+      }, this.generation);
+    }
   }
 
   onFrame(frame) {
@@ -146,7 +234,7 @@ export class ProgressPipeline {
     if (frame.type === 'start') {
       this.lastText = '';
       this.turn = frame.turn??this.turn;
-      this.attempts.set(frame.attemptId, { id:frame.attemptId, turn:frame.turn, step:frame.step, controller:new AbortController(), committed:false });
+      this.attempts.set(frame.attemptId, { id:randomUUID(), turn:frame.turn, step:frame.step, controller:new AbortController(), committed:false });
       while (this.attempts.size > 64) this.attempts.delete(this.attempts.keys().next().value);
       this.running = true;
       this.issue = null;
@@ -157,6 +245,12 @@ export class ProgressPipeline {
     if (!attempt || attempt.controller.signal.aborted) return;
     const chunk = frame.chunk;
     if (frame.type === 'chunk' && chunk?.type === 'reasoning-delta' && typeof chunk.text === 'string') {
+      if (this.usesLocalFilter()) {
+        if (!attempt.observed && chunk.text.trim()) {
+          attempt.observed = true;
+          this.observeLocal('thinking', '正在分析任务', {attempt, at:frame.time});
+        }
+      }
       const key = `${frame.attemptId}:${chunk.index}`;
       if (!this.segmenters.has(key)) {
         if (this.segmenters.size >= 16) { this.stats.dropped++; return; }
@@ -167,7 +261,7 @@ export class ProgressPipeline {
     } else if (frame.type === 'chunk' && chunk?.type === 'block-end' && chunk.block?.type === 'reasoning') {
       this.flush(`${frame.attemptId}:${chunk.index}`);
     } else if (frame.type === 'end') {
-      if (frame.outcome?.kind === 'abandoned') {
+      if (frame.outcome?.kind === 'abandoned' || frame.outcome?.eventType === 'assistant/attempt') {
         this.cancelAttempt(attempt, true);
         this.issue = '本次尝试已中断，等待新的执行';
       } else {
@@ -193,8 +287,25 @@ export class ProgressPipeline {
       const fence = /^\s*(```|~~~)/.exec(segment.text);
       if (fence) block.fence = block.fence ? null : fence[1];
       const code = block.fence || fence || /^\s*(?:import\s|export\s|const\s|let\s|var\s|function\s|class\s|return[;\s]|[{}[\]]\s*[,;]?\s*$)/.test(segment.text);
-      if (!block.skip && !privateKey && !code) this.enqueue(segment.text, at, block.attempt,
-        {blockIndex:block.index,sourceOffset:block.offset});
+      if (!block.skip && !privateKey && !code) {
+        if (this.usesLocalFilter()) {
+          const topic = localTopic(segment.text, this.goalSubject);
+          const source = { attempt:block.attempt, at, subject:topic?.subject, excerpt:segment.text,
+            blockIndex:block.index, sourceOffset:block.offset };
+          if (topic) this.observeLocal(topic.activity, topic.text, source);
+          else if (segment.text.trim().length >= 16) {
+            // A short observation may omit the subject. Reuse only the goal's
+            // vocabulary label so an empty rewrite still leaves a safe recap.
+            if (this.summaryMode === 'flash') {
+              this.observeLocal('review', '正在梳理任务内容', { ...source, subject:this.goalSubject });
+            } else if (this.goalSubject && this.localTopics.size === 1 && this.localTopics.has('thinking')) {
+              this.observeLocal('focus', '正在分析' + this.goalSubject, { ...source, subject:this.goalSubject });
+            }
+          }
+        } else {
+          this.enqueue(segment.text, at, block.attempt, {blockIndex:block.index,sourceOffset:block.offset});
+        }
+      }
       else if (code) this.stats.suppressed++;
       else this.stats.dropped++;
       block.skip = false;
@@ -209,6 +320,7 @@ export class ProgressPipeline {
   }
 
   enqueue(text, at = this.now(), attempt = null, extra = {}) {
+    if (this.usesLocalFilter()) return;
     text = redactString(text).trim();
     if (!text || this.disposed || attempt?.controller.signal.aborted) return;
     this.stats.segments++;
@@ -233,6 +345,9 @@ export class ProgressPipeline {
   cancelAttempt(attempt, invalidate) {
     attempt.controller.abort();
     this.lastText = '';
+    this.previousExcerpt = '';
+    this.localStatus = '';
+    this.localTopics.clear();
     if (this.activeBatch?.items.every(item=>item.attempt?.controller.signal.aborted)) this.activeBatch.controller.abort();
     const before = this.queue.length;
     this.queue = this.queue.filter(item => item.attempt !== attempt);
@@ -272,14 +387,27 @@ export class ProgressPipeline {
       this.previousExcerpt = '';
       this.lastPublicMessage = '';
       this.lastNodeId = null;
-        this.evidence = [];
+      this.evidence = [];
       this.turn = data.turn;
+      this.localTopics.clear();
+      this.localStatus = '';
+      this.lightCalls = 0;
+      this.tools.clear();
       this.issue = null;
       this.running = true;
     }
     if (event.type === 'todo/write') {
       this.taskEpoch++;
-      const todos = (data.todos || []).slice(0,12);
+      const todos = (Array.isArray(data.todos) ? data.todos : []).slice(0,12);
+      if (this.usesLocalFilter()) {
+        this.graph.tasks = [];
+        todos.forEach((todo,index) => {
+          this.graph.registerTask({ id:'local-' + this.turn + '-' + index, title:'子任务 ' + (index+1),
+            status:todo.status==='completed'?'reported_done':todo.status==='in_progress'?'active':'planned' });
+        });
+        this.changed();
+        return;
+      }
       const idFor = todo => stableId('task',normalizeKey(redactString(todo.content || todo.title || '')));
       const ids = new Set(todos.map(idFor));
       this.graph.tasks = this.graph.tasks.filter(task => ids.has(task.id));
@@ -298,15 +426,25 @@ export class ProgressPipeline {
     if (event.type === 'user/message') {
       const goal = userGoal(event);
       if (goal) {
-        this.taskGoal = goal;
+        this.goalSubject = localSubject(goal);
+        this.taskGoal = this.usesLocalFilter() ? '' : goal;
         this.goalSeq = Number.isSafeInteger(event.seq)?event.seq:null;
-        this.title = goal.slice(0,80);
+        this.title = this.usesLocalFilter() ? localTitle(goal) : goal.slice(0,80);
         this.changed();
       }
     }
     if (event.type === 'tool/call') {
-      let args = {}; try { args = JSON.parse(data.arguments); } catch {}
-      const object = args.file_path || args.path || args.pattern || '';
+      if (this.usesLocalFilter()) {
+        const tool = localTool(data.name);
+        this.observeLocal(tool.activity, tool.text);
+        this.tools.set(data.callId, { local:true, ...tool });
+        if (this.tools.size > 40) this.tools.delete(this.tools.keys().next().value);
+        this.changed();
+        return;
+      }
+      let args;
+      try { args = JSON.parse(data.arguments); } catch {}
+      const object = args?.file_path || args?.path || args?.pattern || '';
       this.tools.set(data.callId, { name:redactString(String(data.name)).slice(0,60),
         activity:TOOL_ACTIVITIES[data.name]??null,
         object:redactString(String(object)).slice(0,120), startedAt:this.now() });
@@ -320,7 +458,12 @@ export class ProgressPipeline {
       const tool = this.tools.get(id);
       if (tool) {
         this.tools.delete(id);
-        const resultText = (message.content || []).filter(b=>b.type==='text').map(b=>b.text).join('\n');
+        if (tool.local) {
+          this.localStatus = message.isError ? '工具执行出错' : '已收到工具结果';
+          this.changed();
+          return;
+        }
+        const resultText = (Array.isArray(message.content) ? message.content : []).filter(b=>b?.type==='text').map(b=>b.text).join('\n');
         const exitMatch = resultText.match(/(?:exit code|exited with code)[:\s]+(-?\d+)/i);
         const exitCode = exitMatch ? Number(exitMatch[1]) : undefined;
         const failed = message.isError === true || (exitCode !== undefined && exitCode !== 0) ||
@@ -334,7 +477,7 @@ export class ProgressPipeline {
         this.changed();
       }
     }
-    if(event.type==='assistant/message') {
+    if(event.type==='assistant/message'&&!this.usesLocalFilter()) {
       const content=data.message?.content??data.content??[];
       const text=content.filter?.(block=>block.type==='text').map(block=>block.text).join('\n')??'';
       if(text.trim())this.lastPublicMessage=redactString(text).slice(0,4000);
@@ -345,7 +488,7 @@ export class ProgressPipeline {
       if (['aborted','cancelled','canceled','error'].includes(reason)) {
         this.cancelPending(true);
         this.issue = reason === 'error' ? '本轮执行出错' : '本轮任务已停止';
-      } else if(reason==='completed'&&this.lastPublicMessage) {
+      } else if(reason==='completed'&&!this.usesLocalFilter()&&this.lastPublicMessage) {
         this.finalReconciliation={text:this.lastPublicMessage,turn:this.turn,goalSeq:this.goalSeq};
         void this.drain();
       }
@@ -362,7 +505,7 @@ export class ProgressPipeline {
       while ((this.queue.length || this.finalReconciliation) && !this.disposed) {
         if(!this.queue.length&&this.finalReconciliation) {
           const final=this.finalReconciliation;this.finalReconciliation=null;
-          const activities=[...new Set(this.graph.nodes.filter(node=>!node.cancelled&&
+          const activities=[...new Set(this.graph.nodes.filter(node=>!node.cancelled&&node.contextId===this.contextId&&
             node.turn===final.turn&&node.goalSeq===final.goalSeq).map(node=>node.activity).filter(Boolean))].slice(-4);
           for(const activity of activities)this.enqueue(final.text,this.now(),null,{
             focusActivity:activity,finalReport:true,finalTurn:final.turn,
@@ -389,9 +532,9 @@ export class ProgressPipeline {
           currentStep:{turn:item.attempt?.turn??this.turn,step:item.attempt?.step,
             firstUpdate:!this.messages.some(message=>message.kind!=='task_summary'&&message.goalSeq===item.goalSeq),
             activeTools:[...this.tools.values()].map(tool=>({name:tool.name,object:tool.object})).slice(-3)},
-          priorNodes:before.nodes.filter(node=>!node.cancelled&&node.turn===(item.attempt?.turn??this.turn)).slice(-8).map(node=>({id:node.id,text:node.summary||node.text||''})),
+          priorNodes:before.nodes.filter(node=>!node.cancelled&&node.contextId===this.contextId&&node.turn===(item.attempt?.turn??this.turn)).slice(-8).map(node=>({id:node.id,text:node.summary||node.text||''})),
           tasks:before.tasks,recentSummaries:this.publicSummaryContext(),
-          toolEvidence:this.evidence,previousNode:before.nodes.find(node=>node.id===previousNodeId)});
+          toolEvidence:this.evidence,previousNode:before.nodes.find(node=>node.contextId===this.contextId && node.id===previousNodeId)});
         let batchResult;
         try {
           batchResult = await classifySummaries(this.client,batch.map(makeContext),commonSignal,
@@ -408,16 +551,16 @@ export class ProgressPipeline {
           const item=batch[index],summary=batchResult.items[index]?.decision?.taskSummary;
           if(!summary||this.reports.hasTaskSummary(item.goalSeq)||item.attempt?.controller.signal.aborted)continue;
           try {
-            const text=await this.translate(summary,commonSignal);
+            const text=this.summaryMode==='native' && this.translator ? await this.translate(summary,commonSignal) : redactString(summary);
             if(commonSignal.aborted||generation!==this.generation||item.attempt?.controller.signal.aborted)continue;
             this.reports.setTaskSummary({goalSeq:item.goalSeq,turn:item.attempt?.turn??this.turn,
-              step:item.attempt?.step,text,sourceAt:item.at});
+              step:item.attempt?.step,attemptId:item.attempt?.id,text,sourceAt:item.at});
           } catch {this.stats.failures++;}
         }
-        // Translation requests run concurrently; results still publish in
-        // source order. This keeps a slow first translation from reordering chat.
+        // Keep the batch in source order. Status labels are local, and only
+        // a selected provider can refine them after publication.
         const batchSeen = new Set();
-        const translations = batchResult.items.map(async (result,index) => {
+        const completed = batchResult.items.map((result,index) => {
           const item = batch[index], decision = result.decision;
           if (result.error || !decision?.shouldDisplay || !decision.sentence) return result;
           if(decision.intent.value==='planned'&&decision.activity&&!item.finalReport) {
@@ -443,16 +586,16 @@ export class ProgressPipeline {
           const signal = item.attempt
             ? AbortSignal.any([commonSignal,item.attempt.controller.signal]) : commonSignal;
           if (signal.aborted) return {cancelled:true};
-          const selected = redactString(decision.sentence.text);
           try {
             // A concise status appears immediately; slow rewriting and native
             // translation refine it separately without holding up JeV's queue.
-            const translated=this.narrator||this.summaryMode==='native'?fallbackStatus(decision.activity.value,decision.intent.value):
-              statusLine(await this.translate(selected,signal),decision.intent.value);
-            return {decision,selected,translated,summary:'',statusDuplicate};
+            const translated = fallbackStatus(decision.activity.value, decision.intent.value);
+            const label = ACTIVITY_LABELS[decision.activity.value];
+            const summary = this.summaryMode === 'jev' && decision.recap && label
+              ? '本阶段关注' + (localSubject(item.text) ?? label) + '。' : '';
+            return {decision,translated,summary,statusDuplicate};
           } catch(error) {return {error};}
         });
-        const completed = await Promise.all(translations);
         if (this.activeBatch === batchHandle) this.activeBatch = null;
         const retryItems = [];
         const reportUpdates = [];
@@ -469,7 +612,7 @@ export class ProgressPipeline {
           const result = completed[index];
           if (result.error) throw result.error;
           if (result.cancelled) continue;
-          const {decision,selected} = result;
+          const {decision} = result;
           if (signal.aborted) continue;
           this.stats.classified++;
           if(result.suppressed){this.stats.suppressed++;continue;}
@@ -483,6 +626,7 @@ export class ProgressPipeline {
               !this.graph.tasks.some(task=>task.id===decision.task.id))) decision.task = null;
           if (decision.relation.confidence < 0.55) decision.relation.value = 'unrelated';
           const existing=[...this.graph.nodes].reverse().find(node=>!node.cancelled&&
+            node.contextId===this.contextId&&(!item.attempt || node.attemptId===item.attempt.id)&&
             (item.focusTaskId?node.taskId===item.focusTaskId:node.activity===decision.activity.value&&
               node.taskId===(decision.task?.id??null)&&(item.finalReport||decision.relation.value==='continue'))&&
             node.turn===(item.finalTurn??item.attempt?.turn??this.turn)&&node.goalSeq===item.goalSeq);
@@ -507,6 +651,7 @@ export class ProgressPipeline {
           if (applied.node) {
             this.lastNodeId = applied.node.id;
             const stored = this.graph.nodes.find(node=>node.id===applied.node.id);
+            stored.contextId = this.contextId;
             stored.attemptId = item.attempt?.id ?? stored.attemptId??null;
             stored.turn = item.attempt?.turn??item.finalTurn??this.turn;
             stored.step = item.attempt?.step??stored.step;
@@ -516,14 +661,14 @@ export class ProgressPipeline {
             if (applied.task && item.taskEpoch===this.taskEpoch) {
               this.graph.tasks.find(task=>task.id===applied.task.id).lastProgressAttempt=stored.attemptId;
             }
-            (item.finalReport?finalUpdates:reportUpdates).push({nodeId:stored.id,previousNodeId:predecessorId,
+            (item.finalReport?finalUpdates:reportUpdates).push({nodeId:stored.id,previousNodeId:predecessorId,contextId:this.contextId,
               attemptId:stored.attemptId,turn:stored.turn,step:stored.step,goalSeq:item.goalSeq,at:this.now(),
               sourceAt:item.at,activity:decision.activity?.value,taskId:stored.taskId,
               text:result.statusDuplicate?stored.text:translated,phase:stored.phase,intent:stored.intent,
               refineStatus:!result.statusDuplicate,
               blockIndex:item.blockIndex,sourceOffset:item.sourceOffset,
               relation,novel:decision.novel,updateKind:decision.updateKind,summary:result.summary});
-            if((this.narrator||this.summaryMode==='native')&&!item.finalReport)toRefine.push({item,decision,update:reportUpdates.at(-1)});
+            if(((this.summaryMode==='light'&&this.narrator)||this.summaryMode==='native')&&!item.finalReport)toRefine.push({item,decision,update:reportUpdates.at(-1)});
           }
           this.issue = null;
         } catch (error) {
@@ -542,8 +687,18 @@ export class ProgressPipeline {
         for(const entry of toRefine)this.refine(entry,generation);
         // A batch shares one server cooldown. Waiting once preserves order
         // without multiplying Retry-After by the number of paragraphs.
-        if (retryItems.length) {
-          await wait(Math.min(120000,Math.max(1000,retryAfterMs)),this.controller.signal);
+        if (retryItems.length && generation === this.generation) {
+          this.activeBatch = batchHandle;
+          try {
+            await wait(Math.min(120000,Math.max(1000,retryAfterMs)),
+              AbortSignal.any([this.controller.signal,batchController.signal]));
+          } catch {
+            if (this.disposed) return;
+            continue;
+          } finally {
+            if (this.activeBatch === batchHandle) this.activeBatch = null;
+          }
+          if (generation !== this.generation) continue;
           for (const item of retryItems.reverse()) {
             if (item.attempt?.controller.signal.aborted) { this.stats.cancelled++; continue; }
             if (this.queue.length < 16) this.queue.unshift({...item,retries:item.retries+1});
@@ -563,7 +718,7 @@ export class ProgressPipeline {
   refine({item,decision,update},generation) {
     const activityKey=this.reports.key(update);
     const key=this.reports.canSummarize(update)?
-      activityKey+':summary:'+String(update.attemptId)+':'+String(update.step)+':'+String(update.sourceOffset??update.sourceAt):activityKey;
+      activityKey+':summary:'+String(update.attemptId)+':'+String(update.step)+':'+String(update.blockIndex??0)+':'+String(update.sourceOffset??update.sourceAt):activityKey;
     this.refinements.get(key)?.controller.abort();
     if(this.refinements.size>=8&&!this.refinements.has(key)){this.stats.narratorFallbacks++;return;}
     const entry={controller:new AbortController()};
@@ -578,6 +733,8 @@ export class ProgressPipeline {
           if(!this.reports.canSummarize(update)||!decision.recap)return;
           summary=await this.translate(decision.recap,signal);
         } else {
+          if (!this.narrator || this.lightCalls >= this.flashLimit) return;
+          this.lightCalls++;
           written=await this.narrator({sessionId:this.sessionId,turn:update.turn,step:update.step,provider:this.provider,
             text:item.summaryText??item.text,previousExcerpt:item.previousExcerpt,taskGoal:item.taskGoal,
             activity:decision.activity.value,intent:decision.intent.value,
@@ -590,11 +747,13 @@ export class ProgressPipeline {
         if(!latest)return;
         const currentStatus=latest.intent===update.intent&&(latest.sourceAt??0)<=(update.sourceAt??0);
         const node=this.graph.nodes.find(node=>node.id===update.nodeId);
-        const text=update.refineStatus===false||!currentStatus?latest.text:statusLine(status,update.intent);
+        const inconsistent = update.intent==='planned' && /^(?:已经?|完成|已确认)/.test(status);
+        const text=update.refineStatus===false||!currentStatus?latest.text:
+          inconsistent ? update.text : statusLine(status,update.intent);
         if(node&&!node.cancelled&&node.intent===update.intent&&currentStatus) {
-          node.text=text;if(summary)node.summary=summary;
+          node.text=text;node.summaryMode=mode;if(summary)node.summary=summary;
         }
-        if(mode==='light')this.stats.narrated++;
+        if(mode==='light'||mode==='flash')this.stats.narrated++;
         this.reports.refine({...update,text,summary,workItem:written?.workItem??'',summaryMode:mode,refineStatus:update.refineStatus!==false&&currentStatus});
       } catch(error) {
         if(!signal.aborted)this.stats.narratorFallbacks++;
@@ -607,7 +766,7 @@ export class ProgressPipeline {
 
   publishedSummaries() {
     return this.messages.filter(message=>!message.cancelled&&message.kind!=='progress'&&message.kind!=='task_summary'&&
-      message.goalSeq===this.goalSeq&&message.turn===this.turn).slice(-6).map(message=>message.text.slice(0,240));
+      message.contextId===this.contextId&&message.goalSeq===this.goalSeq&&message.turn===this.turn).slice(-6).map(message=>message.text.slice(0,240));
   }
   publicSummaryContext() {
     // Keep actual public findings, not repeated generic activity labels.
@@ -618,6 +777,7 @@ export class ProgressPipeline {
   async translate(text,signal) {
     let translated=text;
     if (!/[\u3400-\u9fff]/.test(text) || /[a-zA-Z]{8,}/.test(text)) {
+      if (!this.translator) throw Object.assign(Error('translator_unavailable'), {code:'translator_unavailable'});
       const request={text,targetLanguage:'zh-Hans'};
       let spec;
       // Never pass a main Session to the translator: paid providers require
@@ -627,7 +787,7 @@ export class ProgressPipeline {
         if(error?.code!=='TRANSLATION_SESSION_REQUIRED')throw error;
         spec={...this.translator.resolve({...request,provider:'bing'})};
       }
-      if(['deepseek-account','deepseek-official'].includes(spec.provider))
+      if(['llm','deepseek-account','deepseek-official'].includes(spec.provider))
         spec={...this.translator.resolve({...request,provider:'bing'})};
       delete spec.sessionId;
       translated=await this.translator.translate(spec,signal);
@@ -640,13 +800,17 @@ export class ProgressPipeline {
 
   snapshot() {
     const graph = this.graph.snapshot();
-    const latest = graph.nodes.find(node=>node.id===this.lastNodeId);
+    const latest = graph.nodes.find(node=>node.id===this.lastNodeId && !node.cancelled && node.turn===this.turn);
     const activeTool = [...this.tools.values()].at(-1);
-    const message = this.issue || (activeTool ? `正在调用 ${activeTool.name}${activeTool.object ? '：'+activeTool.object : ''}` :
+    const message = this.issue || (!this.running
+      ? this.busy || this.refinements.size ? '本轮已结束，正在整理进度'
+        : this.turn != null ? '本轮已结束' : '等待任务开始'
+      : activeTool?.local ? activeTool.text
+      : this.usesLocalFilter() ? this.localStatus || '正在分析任务'
+      : activeTool ? `正在调用 ${activeTool.name}${activeTool.object ? '：'+activeTool.object : ''}` :
       latest ? latest.cancelled ? '本次尝试已中断' : latest.text :
-      this.running ? (this.busy ? '正在整理任务进度' : '正在分析任务，等待完整段落') :
-      this.stats.segments ? '本轮已结束，尚无可展示的新进展' : '等待任务开始');
-    return { presentation:'stage-summary-v3',sessionId:this.sessionId,turn:this.turn, summaryMode:this.summaryMode,appearance:this.appearance,summaryAppearance:this.summaryAppearance,showStatusBar:this.showStatusBar,flowDirection:this.flowDirection,outputPolicy:{...this.outputPolicy},title:this.title, taskGoal:this.taskGoal,goalSeq:this.goalSeq,
+      this.busy ? '正在整理任务进度' : '正在分析任务');
+    return { presentation:'stage-summary-v3',sessionId:this.sessionId,turn:this.turn, modeVersion:1,flashLimit:this.flashLimit, summaryMode:this.summaryMode,appearance:this.appearance,summaryAppearance:this.summaryAppearance,showStatusBar:this.showStatusBar,flowDirection:this.flowDirection,outputPolicy:{...this.outputPolicy},title:this.title,goalSeq:this.goalSeq,
       running:this.running, busy:this.busy||this.refinements.size>0,
       pending:this.queue.length, pendingReports:this.reports.pending.size,
       issue:this.issue, lastActivity:this.lastActivity, lastProgress:this.lastProgress, message, graph,
