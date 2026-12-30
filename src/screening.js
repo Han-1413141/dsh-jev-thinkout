@@ -145,7 +145,9 @@ export class Screening {
       const topic=localTopic(item.excerpt,subject);
       const focus=topic?.subject || subject;
       const status=topic?.text || (focus?'正在分析'+focus:'正在梳理任务内容');
-      p.observeLocal(topic?.activity || 'review',status,{...item,subject:focus,excerpt:undefined});
+      // The mode is now local. Use the in-memory excerpt to distinguish
+      // a plan from a run before discarding it. Only fixed labels survive.
+      p.observeLocal(topic?.activity || 'review',status,{...item,subject:focus});
     }
     p.changed();
   }

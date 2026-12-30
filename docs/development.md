@@ -26,10 +26,10 @@ npm run build
 npm pack --pack-destination .
 ```
 
-然后安装生成的 `dsh-jev-progress-0.7.1.tgz`：
+然后安装生成的 `dsh-jev-progress-0.7.2.tgz`：
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-progress-0.7.1.tgz
+dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz
 ```
 
 开发时可使用独立的 DSH profile，避免与日常配置混在一起。宿主读取 `cordis.patch.yml` 自动加载插件。只有旧版 System Duo + 原生翻译模式需要 DSH 原生翻译插件。

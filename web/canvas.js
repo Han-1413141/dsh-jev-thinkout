@@ -3,6 +3,8 @@ import { progressIcon, uiIcon } from './icons.js';
 import {taskGraph,layoutTaskGraph} from './graph.js';
 import {mountTaskFlow} from './flow.js';
 
+let dialogSequence=0;
+
 /** Preserve task functions; arrange dependencies and parallel branches. */
 export function compactGraph(graph,turn,width=960,messages=[],branch='all') {
   return layoutTaskGraph(taskGraph(graph,turn,messages,branch));
@@ -73,6 +75,12 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     <p class="jev-fallback" role="status"></p>
     <p class="jev-mode-note"></p>
     <p class="jev-service-note"></p>
+    <div class="jev-quick" hidden>
+      <strong>用 Jev 筛选，Flash 转述</strong>
+      <p class="jev-quick-route"></p>
+      <p class="jev-quick-privacy">仅本会话。后续候选片段发给 OpenCode 及上游，选中片段、任务类别和近期小结发给当前 DeepSeek 渠道。Flash 另行计费。</p>
+      <div class="jev-mode-actions"><button class="jev-quick-start" type="button">本会话启用 Jev + 付费 Flash</button></div>
+    </div>
     <div class="jev-consent" hidden>
       <p>仅限年满 18 岁的用户进行非商业研究与评估。启用后，任务目标、思考片段和部分工具信息将发往 System Duo。服务方记录请求和响应，可用于训练并公开脱敏数据。请勿用于敏感或机密任务。</p>
       <p><a href="https://app.vllm-sr.ai/terms" target="_blank" rel="noopener noreferrer">使用条款</a>　<a href="https://app.vllm-sr.ai/privacy" target="_blank" rel="noopener noreferrer">隐私说明</a></p>
@@ -129,7 +137,11 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   }
   const panes = [...settings.querySelectorAll('[data-pane]')];
   const providerSelect = q('.jev-provider'), providerForm = q('.jev-provider-form');
-  let decisionProviders, flashAvailable;
+  // Each dock owns its own dialog, including when several chats are open.
+  const privacy=q('.jev-quick-privacy');
+  privacy.id='jev-quick-'+(++dialogSequence);
+  q('.jev-quick-start').setAttribute('aria-describedby',privacy.id);
+  let decisionProviders, flashAvailable, flashLimit;
   function clearCredentials() {
     for (const input of settings.querySelectorAll('.jev-key-section input')) input.value = '';
   }
@@ -376,6 +388,16 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     native:'System Duo 筛选后，将选中片段交给 DSH 的必应或 Google 翻译，不调用 Flash 摘要。',
   };
   function refreshMode() {
+    const quick=decisionModeStatus('opencode',decisionProviders,flashAvailable);
+    const showQuick=!page && !!setMode && selectedMode==='local' && !modeDraft && !quick.reason && [2,4,8].includes(flashLimit);
+    q('.jev-quick').hidden=!showQuick;
+    q('.jev-quick-start').disabled=!showQuick || keyBusy || modeSaving;
+    if (showQuick) {
+      const limit=flashLimit;
+      q('.jev-quick-route').textContent='OpenCode Jev 1.13 限时免费，'+
+        (quick.configured?'使用已配置的 Key。':'无需填写 Key。')+
+        '每轮最多筛选 '+(limit*2)+' 次、转述 '+limit+' 次。服务异常时切回本机。';
+    }
     const mode = modeDraft ?? selectedMode;
     const decision = decisionModeStatus(mode, decisionProviders, flashAvailable);
     const legacy = ['jev','native','light'].includes(mode);
@@ -429,21 +451,31 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     q('.jev-save-mode').textContent='';
     refreshMode();
   };
-  q('.jev-apply-mode').onclick = async () => {
+  q('.jev-quick-start').onclick = () => {
+    if (disposed || modeSaving || keyBusy || modeDraft || selectedMode!=='local' ||
+        q('.jev-quick').hidden || q('.jev-quick-start').disabled) return;
+    modeDraft='opencode';
+    refreshMode();
+    return applyMode();
+  };
+  q('.jev-apply-mode').onclick = applyMode;
+  async function applyMode() {
     if (disposed || modeSaving || !modeDraft || !setMode || q('.jev-apply-mode').disabled) return;
     requestVersion++;modeSaving=true;refreshMode();
     try {
       const result = await setMode(modeDraft);
       if (disposed) return;
       modeDraft = null; modeSaving = false; render(result);
-      q('.jev-save-mode').textContent=current?.decisionFallback ? '' : selectedMode==='local'?'已切回本机，后续进度不会外发。':'已启用，仅处理后续内容。';
+      q('.jev-save-mode').textContent=current?.decisionFallback ? '' : selectedMode==='local'?'已切回本机，后续进度不会外发。'
+        : selectedMode==='opencode'?'已启用 Jev + Flash。发送下一条消息即可查看，连接状态以实际请求为准。':'已启用，仅处理后续内容。';
+      if(settings.open)q('.jev-mode').focus();
     } catch {
       if(!disposed)q('.jev-save-mode').textContent='切换失败，请检查连接与可用服务。';
     } finally {
       modeSaving=false;
       if(!disposed)refreshMode();
     }
-  };
+  }
   const flow=mountTaskFlow(q('.jev-flow-host'),{phase,status,onMetrics:metrics=>{
     q('.jev-expand-all').hidden = metrics.compact;
     q('.jev-caption').hidden = metrics.compact;
@@ -543,6 +575,7 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     onSnapshot?.(data);
     canTranslate = data?.translatorAvailable === true;
     flashAvailable = data?.flashAvailable;
+    flashLimit = data?.flashLimit ?? data?.state?.flashLimit;
     canNarrate = flashAvailable !== false;
     decisionProviders = data?.decisionProviders;
     connectionStatus=data?.connection??connectionStatus;billingStatus=data?.billingIntegration??billingStatus;

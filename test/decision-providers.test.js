@@ -151,7 +151,7 @@ test('host does not return or persist provider keys, even if an old session is s
   const ctx={llm:{},on:()=>{},provide:()=>{},effect:f=>cleanup.push(f()),
     inject:(_names,fn)=>fn({get:name=>name==='connection'?connection:undefined})};
   t.after(()=>{cleanup.forEach(f=>f());fs.rmSync(dir,{recursive:true,force:true});});
-  await apply(ctx,{storageDir:dir});
+  await apply(ctx,{storageDir:dir,outputPolicy:{frequency:'more'}});
   async function rpc(method,payload) {
     const name='jev-progress/'+method;
     const res=await endpoints.get('/api/'+name).fetch(new Request('http://localhost/api/'+name,
@@ -160,11 +160,15 @@ test('host does not return or persist provider keys, even if an old session is s
     assert.ok(!JSON.stringify(body).includes(fake));
     return body.result;
   }
+  const first=await rpc('state',{});
+  assert.equal(first.value.state,null);
+  assert.equal(first.value.flashLimit,8);
   await rpc('policy',{policy:{frequency:'less',strictness:'strict',worth:.8}});
   const display=await rpc('policy',{policy:{detail:'detail'}});
   assert.equal(display.value.state.outputPolicy.detail,'detail');
   assert.equal(display.value.state.outputPolicy.worth,.8);
   assert.equal(display.value.state.flashLimit,2);
+  assert.equal(display.value.flashLimit,2);
   const reset=await rpc('policy',{policy:{}});
   assert.equal(reset.value.state.outputPolicy.detail,'detail');
   assert.equal(reset.value.state.flashLimit,4);

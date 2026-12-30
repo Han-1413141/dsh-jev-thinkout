@@ -1,11 +1,19 @@
 # JeV Thinkout 使用指南
 
-## 装好后先试一轮
+## 首次接入
 
-下载维护版 `dsh-jev-progress-0.7.1.tgz`，保留安装包。在同一目录用目标 DeepSeek Harness 的 CLI 安装。
+安装并重启 DSH 后，新建会话，在输入框上方点 JeV 右侧的调节图标。在“进度来源”里读完服务和费用说明后，点“本会话启用 Jev + 付费 Flash”。OpenCode Jev 1.13 Free 可免 Key 尝试，Flash 使用当前 DeepSeek 渠道，单独计费。看到“JeV · OpenCode”后发送下一条消息。启用成功表示已选择该模式，实际连接结果在首次请求时显示。遇到服务错误会自动切回本机。
+
+打开设置时如果没有快捷按钮，请确认在会话里使用，当前选择为“本机识别”，宿主和客户端均已升级，且 Flash 转述可用。升级后没看到 JeV 时，在桌面插件管理器确认已启用并重启。想用 Cloudflare 时，可在“进度来源”里选择 Clef Flash 并按提示配置凭据。
+
+仅要求验证方案时，插件会把明确的计划标成“正在规划验证步骤”等提示。模型的转述仍可能出错。请以实际测试记录为准。
+
+## 本地安装与试用
+
+下载维护版 `dsh-jev-progress-0.7.2.tgz`，保留安装包。在同一目录用目标 DeepSeek Harness 的 CLI 安装。
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-progress-0.7.1.tgz
+dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz
 ```
 
 如果 PATH 指向旧版 CLI，Windows 可改用桌面安装目录中的 `resources/runtime/cli/bin/dsh.cmd`。使用 Web 版时把 `desktop` 换成 `web`。安装后重启对应宿主。正式的 npm 版本和本地维护版可能不同。

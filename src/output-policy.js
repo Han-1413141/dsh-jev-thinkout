@@ -1,4 +1,7 @@
 const clamp=(value,min,max,fallback)=>Number.isFinite(value)?Math.max(min,Math.min(max,value)):fallback;
+export function flashRequestLimit(policy) {
+  return policy?.frequency==='more'?8:policy?.frequency==='less'?2:4;
+}
 export const FREQUENCIES=Object.freeze({less:0.86,standard:0.7,more:0.55});
 export const STRICTNESS=Object.freeze({inclusive:{worth:0.4,significance:0},balanced:{worth:0.5,significance:0.5},strict:{worth:0.75,significance:2.4}});
 export function normalizeOutputPolicy(value={}) {

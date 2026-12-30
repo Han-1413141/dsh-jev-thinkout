@@ -10,15 +10,21 @@
 
 上图回看一轮虚构的重复扣款复盘。OpenCode 筛选片段，DeepSeek Flash 生成转述。新版本用同一份记录演示展开和折叠。默认的本机模式只用预设词表概括动作和主题，无法还原具体数字、判断或结论。
 
-## 安装 0.7.1 维护版
+## 三步启用 Jev 和 Flash 转述
 
-本仓库是社区插件 `dsh-jev-thinkout`，安装包和插件标识为 `dsh-jev-progress`。本版面向 DSH `0.4.0-rc.2` 和 `0.4.1-alpha.1`，支持官方 DeepSeek Flash 和 Pro 渠道。请使用对应版本的 DSH CLI，在安装包所在目录执行。
+本仓库是社区插件 `dsh-jev-thinkout`，安装包和插件标识为 `dsh-jev-progress`。本版面向 DSH `0.4.0-rc.2` 和 `0.4.1-alpha.1`，支持官方 DeepSeek Flash 和 Pro 渠道。也可只用默认的本机识别。
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-progress-0.7.1.tgz
+dsh plugin --profile desktop add dsh-jev-progress@0.7.2
 ```
 
-Web 版将 `desktop` 改为 `web`。重启目标宿主，打开新会话，启用思考并发送一条任务。维护版可直接安装本地包，也可以从源码运行 `npm run build` 和 `npm pack`。公开仓库和 npm 上的发布版本以实际发布记录为准。
+1. 使用对应版本的 DSH CLI 执行上面的安装命令，重启 DSH。Web 用户把 `desktop` 换成 `web`。已安装的用户也可以在插件管理器升级并确认已启用。
+2. 新建 Flash 或 Pro 会话，开启思考。点输入框上方 JeV 右侧的调节图标。
+3. 阅读发送范围及费用，点「本会话启用 Jev + 付费 Flash」。无需填写 OpenCode Key 即可尝试。看到「JeV · OpenCode」后发送一条任务，例如“重复扣款如何验证修复？只写方案，不执行测试。”
+
+OpenCode Jev 1.13 筛选限时免费，DeepSeek Flash 转述单独计费。只有后续候选片段会送去筛选。打开设置不会开启联网，点击启用也不会重发历史对话。服务异常会回到本机。若要停止，在「进度来源」选「本机识别」并确认。
+
+从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/tag/v0.7.2) 下载安装包时，在下载目录运行 `dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz`。
 
 ## 使用
 

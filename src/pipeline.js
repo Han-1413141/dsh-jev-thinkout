@@ -1,4 +1,5 @@
 import { Screening } from './screening.js';
+import { asksForVerificationPlan, plannedVerification, guardVerification, verificationLabel } from './verification.js';
 import { isDecisionMode } from './decisions.js';
 import { randomUUID } from 'node:crypto';
 import { localRecap, localSubject, localTitle, localTool, localTopic } from './local-progress.js';
@@ -10,7 +11,7 @@ import { classifySummaries } from './summary-classify.js';
 import { userGoal } from './session-context.js';
 import { ProgressReports } from './progress-reports.js';
 import { buildSummary, fallbackStatus, ACTIVITY_LABELS, ACTIVITY_PHASES } from './core/activities.js';
-import { normalizeOutputPolicy } from './output-policy.js';
+import { flashRequestLimit, normalizeOutputPolicy } from './output-policy.js';
 import { JEV_MODEL } from './core/questions.js';
 import { LightUsage } from './light-usage.js';
 
@@ -78,6 +79,7 @@ export class ProgressPipeline {
     this.activeBatch = null;
     this.generation = 0;
     this.contextId = randomUUID();
+    this.verificationPlan = false;
     this.title = '当前任务';
     this.taskGoal = '';
     this.goalSeq = null;
@@ -96,7 +98,7 @@ export class ProgressPipeline {
 
   get decisionPending() {return this.screening.running;}
   get messages() {return this.reports.messages;}
-  get flashLimit() { return {less:2,standard:4,more:8}[this.outputPolicy.frequency] ?? 4; }
+  get flashLimit() { return flashRequestLimit(this.outputPolicy); }
   setRunning(running) { this.running = running; this.lastActivity = this.now(); if(!running&&!this.busy)this.reports.flush(true);this.changed(); }
   changed() { if (!this.disposed) this.onChange(this.snapshot()); }
 
@@ -192,6 +194,12 @@ export class ProgressPipeline {
   // Local filtering and optional Flash rewriting have separate permissions.
   observeLocal(activity, text, { attempt, at = this.now(), subject, excerpt, blockIndex, sourceOffset, selected, toolEvent=false, intent='active', narratorIntent=intent } = {}) {
     const turn = attempt?.turn ?? this.turn;
+    const planned=!toolEvent && plannedVerification(excerpt??'',activity,narratorIntent,this.verificationPlan);
+    if (planned) {
+      narratorIntent='planned';
+      if (activity==='verify') text=verificationLabel;
+      intent='planned';
+    }
     const phase = ACTIVITY_PHASES[activity] ?? ({compare:'plan', search:'research', command:'implement'})[activity] ?? 'understand';
     this.localStatus = text;
     const previousNode=this.graph.nodes.at(-1);
@@ -199,10 +207,10 @@ export class ProgressPipeline {
         previousNode.activity===activity && previousNode.text===text && !previousNode.cancelled) return;
     // Compare only fixed local labels, never the source text. An explicit
     // action can return after a change of subject. Generic hints stay once per turn.
-    const namedAction=!selected && !toolEvent && subject && !['focus','review'].includes(activity);
+    const namedAction=!selected && !toolEvent && (subject || activity==='verify') && !['focus','review'].includes(activity);
     if (namedAction) {
       if (previousNode?.turn===turn && !previousNode.cancelled && previousNode.activity===activity &&
-          previousNode.localSubject===subject) return;
+          previousNode.intent===intent && previousNode.localSubject===subject) return;
     } else if (!selected && !toolEvent && this.localTopics.has(activity)) return;
     // The introductory focus already describes this subject. Keep the
     // independent review slot available for a genuinely different subject.
@@ -462,6 +470,7 @@ export class ProgressPipeline {
     if (event.type === 'user/message') {
       const goal = userGoal(event);
       if (goal) {
+        this.verificationPlan = asksForVerificationPlan(goal);
         this.goalSubject = localSubject(goal);
         this.taskGoal = this.usesLocalFilter() ? '' : goal;
         this.goalSeq = Number.isSafeInteger(event.seq)?event.seq:null;
@@ -627,7 +636,9 @@ export class ProgressPipeline {
           try {
             // A concise status appears immediately; slow rewriting and native
             // translation refine it separately without holding up JeV's queue.
-            const translated = fallbackStatus(decision.activity.value, decision.intent.value);
+            const translated = decision.activity.value==='verify' &&
+            plannedVerification(item.text,decision.activity.value,decision.intent.value,this.verificationPlan)
+            ? verificationLabel : fallbackStatus(decision.activity.value, decision.intent.value);
             const label = ACTIVITY_LABELS[decision.activity.value];
             const summary = this.summaryMode === 'jev' && decision.recap && label
               ? '本阶段关注' + (localSubject(item.text) ?? label) + '。' : '';
@@ -755,6 +766,10 @@ export class ProgressPipeline {
 
   refine({item,decision,update},generation) {
     const activityKey=this.reports.key(update);
+    const planRequested=this.verificationPlan;
+    const evidence=item.summaryText??item.text??'';
+    const plannedCheck=plannedVerification(evidence,update.activity,decision.intent.value,planRequested);
+    const guardOutput=plannedCheck || (planRequested && plannedVerification(evidence,'verify',decision.intent.value,true));
     const key=this.reports.canSummarize(update)?
       activityKey+':summary:'+String(update.attemptId)+':'+String(update.step)+':'+String(update.blockIndex??0)+':'+String(update.sourceOffset??update.sourceAt):activityKey;
     this.refinements.get(key)?.controller.abort();
@@ -775,12 +790,13 @@ export class ProgressPipeline {
           this.lightCalls++;
           written=await this.narrator({sessionId:this.sessionId,turn:update.turn,step:update.step,provider:this.provider,
             text:item.summaryText??item.text,previousExcerpt:item.previousExcerpt,taskGoal:item.taskGoal,
-            activity:decision.activity.value,intent:decision.intent.value,
+            activity:decision.activity.value,intent:plannedCheck?'planned':decision.intent.value,
             kind:decision.novel?decision.updateKind:'progress',previousUpdate:this.publicSummaryContext().join(' '),
             publishedSummaries:this.publishedSummaries()},signal);
           status=written.status;summary=written.summary;
         }
         if(signal.aborted||generation!==this.generation||this.refinements.get(key)!==entry)return;
+        ({status,summary}=guardVerification(status,summary,guardOutput,update.activity,planRequested));
         const latest=this.reports.latest.get(activityKey);
         if(!latest)return;
         const currentStatus=latest.intent===update.intent && (isDecisionMode(mode)
