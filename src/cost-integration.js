@@ -7,7 +7,7 @@ export function createCostIntegration({getService,onChange=()=>{},outboxFile}) {
   const pending=new Map();let pumping=false,timer,disposed=false,saveTimer,persistenceError=false;
   if(outboxFile)try {
     if(fs.statSync(outboxFile).size<=16*1024*1024)for(const payload of JSON.parse(fs.readFileSync(outboxFile,'utf8')))
-      if(payload?.protocol===1&&typeof payload.requestId==='string'&&payload.pluginId==='dsh-jev-progress')pending.set(payload.requestId,{payload,record:null});
+      if(payload?.protocol===1&&typeof payload.requestId==='string'&&['dsh-jev-thinkout','dsh-jev-progress'].includes(payload.pluginId))pending.set(payload.requestId,{payload,record:null});
   }catch{}
   function save(){
     clearTimeout(saveTimer);saveTimer=null;if(!outboxFile)return;
@@ -47,7 +47,7 @@ export function createCostIntegration({getService,onChange=()=>{},outboxFile}) {
   function submit(sessionId,kind,record){
     if(!record?.id||record.metering==='synced'||record.metering==='automatic')return;
     record.metering='pending';
-    pending.set(record.id,{record,payload:{protocol:1,pluginId:'dsh-jev-progress',
+    pending.set(record.id,{record,payload:{protocol:1,pluginId:'dsh-jev-thinkout',
       requestId:record.id,sessionId,kind,provider:record.provider,model:record.model,
       startedAtMs:record.at,elapsedMs:record.elapsedMs,outcome:record.outcome,
       turn:record.turn??null,step:record.step??null,usage:record.usage,

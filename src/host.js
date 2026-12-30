@@ -13,8 +13,8 @@ import { createPricingReader, combineUsage } from './light-usage.js';
 import { createCostIntegration } from './cost-integration.js';
 import { createKeyManager } from './key-manager.js';
 
-export const name = 'dsh-jev-progress';
-export const version = '0.7.2';
+export const name = 'dsh-jev-thinkout';
+export const version = '0.7.3';
 export const inject = ['llm'];
 
 export async function apply(ctx, config = {}) {

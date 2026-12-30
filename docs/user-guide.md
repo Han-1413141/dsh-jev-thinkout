@@ -2,9 +2,9 @@
 
 ## 首次接入
 
-打开侧栏「插件 → 添加插件」，在「包名或地址」粘贴 `dsh-jev-progress@0.7.2` 并安装。也可以粘贴从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/tag/v0.7.2) 下载的 `.tgz` 文件在 DSH 所在电脑上的完整路径。远程 Web 用户建议使用包名。安装成功后，在「已安装」选择 `dsh-jev-progress`，打开「启用插件」。如果 DSH 提示重启，按提示操作。图形界面安装前无需退出应用。
+打开侧栏「插件 → 添加插件」，在「包名或地址」粘贴 `dsh-jev-thinkout` 并安装。也可以粘贴从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/tag/v0.7.3) 下载的 `.tgz` 文件在 DSH 所在电脑上的完整路径。远程 Web 用户建议使用包名。安装成功后，在「已安装」选择 `dsh-jev-thinkout`，打开「启用插件」。如果 DSH 提示重启，按提示操作。图形界面安装前无需退出应用。
 
-如果已有旧版，先确认安装来源和版本。桌面端提示第三方插件已安装时，可先记下需要保留的设置，按提示卸载旧版再安装新版。使用源码链接的开发者请直接更新原链接目录，避免覆盖本地修改。
+如果已装过旧名的包，请先停用旧包，避免同时加载。桌面端提示第三方插件已安装时，可先记下需要保留的设置，按提示卸载旧版再安装新版。使用源码链接的开发者请直接更新原链接目录，避免覆盖本地修改。
 
 新建 Flash 或 Pro 会话并开启思考，在输入框上方点 JeV 右侧的调节图标。在“进度来源”里读完服务和费用说明后，点“本会话启用 Jev + 付费 Flash”。OpenCode Jev 1.13 Free 可免 Key 尝试，Flash 使用当前 DeepSeek 渠道，单独计费。看到“JeV · OpenCode”后发送下一条消息。启用成功表示已选择该模式，实际连接结果在首次请求时显示。遇到服务错误会自动切回本机。
 
@@ -17,13 +17,13 @@
 只有使用桌面版命令行时，才需要先启动过一次 DSH 以初始化配置，并在运行命令前完全退出桌面应用。Web 用户将 `desktop` 换成 `web`。
 
 ```powershell
-dsh plugin --profile desktop add dsh-jev-progress@0.7.2
+dsh plugin --profile desktop add dsh-jev-thinkout@0.7.3
 ```
 
-也可以下载维护版 `dsh-jev-progress-0.7.2.tgz`，保留安装包。在同一目录用目标 DeepSeek Harness 的 CLI 安装。
+也可以下载维护版 `dsh-jev-thinkout-0.7.3.tgz`，保留安装包。在同一目录用目标 DeepSeek Harness 的 CLI 安装。
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz
+dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.3.tgz
 ```
 
 如果 PATH 指向旧版 CLI，Windows 可改用桌面安装目录中的 `resources/runtime/cli/bin/dsh.cmd`。使用 Web 版时把 `desktop` 换成 `web`。安装后重启对应宿主。正式的 npm 版本和本地维护版可能不同。
@@ -108,5 +108,5 @@ dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz
 通过命令行更新时，可用相同的 `add` 命令安装新包。卸载后重启宿主。本地缓存、已保存的密钥和宿主账本需要分别管理。
 
 ```powershell
-dsh plugin --profile desktop remove dsh-jev-progress
+dsh plugin --profile desktop remove dsh-jev-thinkout
 ```

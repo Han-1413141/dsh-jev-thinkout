@@ -26,10 +26,10 @@ npm run build
 npm pack --pack-destination .
 ```
 
-用桌面版 CLI 安装前，先启动一次 DSH 以初始化配置，再完全退出应用。按[使用指南](user-guide.md)安装生成的 `dsh-jev-progress-0.7.2.tgz`。
+用桌面版 CLI 安装前，先启动一次 DSH 以初始化配置，再完全退出应用。按[使用指南](user-guide.md)安装生成的 `dsh-jev-thinkout-0.7.3.tgz`。
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz
+dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.3.tgz
 ```
 
 开发时可使用独立的 DSH profile，避免与日常配置混在一起。宿主读取 `cordis.patch.yml` 自动加载插件。只有旧版 System Duo + 原生翻译模式需要 DSH 原生翻译插件。
@@ -40,7 +40,7 @@ dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz
 
 ```yaml
 - id: jev-progress
-  name: dsh-jev-progress
+  name: dsh-jev-thinkout
   config:
     enabled: true
     appearance: whale
@@ -51,7 +51,7 @@ dsh plugin --profile desktop add ./dsh-jev-progress-0.7.2.tgz
 
 进度来源一律从 `local` 启动。仅允许从会话设置切换到 `clef`、`opencode`、`flash`、`jev`、`light` 或 `native`。历史缓存和配置中的 `summaryMode` 不授予外发权限。`appearance` 可选 `whale`、`orbit`、`native`、`none`；`summaryAppearance` 可选 `plain`、`tagged`；`flowDirection` 可选 `horizontal`、`vertical`。这些是新会话默认值，已有会话优先恢复缓存中的选择。
 
-`presets/visible.json` 与 `presets/hidden.json` 提供显示和隐藏底部进度的默认配置；`dsh-jev-progress/hidden` 导出默认隐藏入口。
+`presets/visible.json` 与 `presets/hidden.json` 提供显示和隐藏底部进度的默认配置；`dsh-jev-thinkout/hidden` 导出默认隐藏入口。
 
 ## 重复验证筛选效果
 
@@ -78,6 +78,6 @@ Cloudflare 使用正式 REST 地址，凭据要求见[使用指南](user-guide.m
 4. 创建对应版本标签和 GitHub Release，附上 `.tgz` 与 SHA-256 文件；将同一份 `.tgz` 发布到 npm。
 5. 从 Release 下载安装包并核对摘要与内容。
 
-本项目同时通过 GitHub Release 与 npm 分发，使用同一份安装包。npm 包名及内部插件标识为 `dsh-jev-progress`，公开仓库名为 `dsh-jev-thinkout`。发布前确认 npm 登录身份，并使用 `npm publish <已核对的安装包.tgz> --access public`，不要重新打包后发布另一份内容。
+本项目同时通过 GitHub Release 与 npm 分发，使用同一份安装包。npm 包名、插件标识和公开仓库名均为 `dsh-jev-thinkout`。发布前确认 npm 登录身份，并使用 `npm publish <已核对的安装包.tgz> --access public`，不要重新打包后发布另一份内容。
 
 回归时在目标版本的独立 DSH_HOME 下安装实际打包文件。覆盖无 Key 启动、跨模式切换、回复结束折叠、键盘重开、第二轮隔离、深色窄屏、工具失败和重试。联网实测仅使用自拟非敏感材料。

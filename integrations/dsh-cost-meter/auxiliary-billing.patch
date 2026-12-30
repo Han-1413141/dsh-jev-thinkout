@@ -643,7 +643,7 @@ index a67be15..52c7d4b 100644
        api.saveStatisticsBasis = async statisticsBasis => {
 diff --git a/test/auxiliary-usage.mjs b/test/auxiliary-usage.mjs
 new file mode 100644
-index 0000000..cd76a31
+index 0000000..0250048
 --- /dev/null
 +++ b/test/auxiliary-usage.mjs
 @@ -0,0 +1,61 @@
@@ -661,7 +661,7 @@ index 0000000..cd76a31
 +const at=Date.now()-20000,sessionId='auxiliary-session',path=join(root,'ledger.json')
 +const config=sanitizeConfig({peakEnabled:false,exchangeRateAuto:false,legacyAutoImportedAt:1})
 +const usage={inputTokens:1000,outputTokens:100,cacheReadTokens:200,cacheWriteTokens:0,reasoningTokens:0}
-+const base=()=>({protocol:1,requestId:randomUUID(),pluginId:'dsh-jev-progress',kind:'jev-summary',sessionId,provider:'deepseek-official',model:'deepseek-flash',startedAtMs:at,elapsedMs:12,outcome:'ok',usage,turn:2,step:3,pricing:{kind:'catalog'}})
++const base=()=>({protocol:1,requestId:randomUUID(),pluginId:'dsh-jev-thinkout',kind:'jev-summary',sessionId,provider:'deepseek-official',model:'deepseek-flash',startedAtMs:at,elapsedMs:12,outcome:'ok',usage,turn:2,step:3,pricing:{kind:'catalog'}})
 +const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-12,`${a} != ${b}`)
 +try {
 + const ledger=new Ledger(config,{},path),billing=createAuxiliaryBilling(ledger)

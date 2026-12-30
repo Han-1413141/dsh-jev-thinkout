@@ -1,6 +1,6 @@
 {
-  "name": "dsh-jev-progress",
-  "version": "0.7.2",
+  "name": "dsh-jev-thinkout",
+  "version": "0.7.3",
   "type": "module",
   "description": "JeV Thinkout 为 DeepSeek Harness 显示任务进度、阶段小结和流程图，默认在本机识别，按会话可选联网筛选、Flash 摘要与原生翻译",
   "main": "./src/host.js",
@@ -37,6 +37,8 @@
     "docs/development.md",
     "docs/images/jev-thinkout-progress.png",
     "docs/images/dsh-native-response.png",
+    "docs/images/thinkout-tagged.png",
+    "docs/images/thinkout-plain.png",
     "docs/images/thinkout-open.png",
     "docs/images/thinkout-end.png",
     "integrations/dsh-cost-meter/README.md",

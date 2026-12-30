@@ -1,65 +1,78 @@
 # JeV Thinkout
 
-**在 DeepSeek Harness 聊天中看到任务进展。** 长回复生成时，JeV 在对应步骤附近显示简短转述和阶段小结。回复结束后，整轮进展自动收成一行，正文留给答案。点击这行可以回看。
+**让 DeepSeek 边思考，边说进展。** 适用于 DeepSeek Harness（DSH）的 Flash 和 Pro 会话。
 
-默认的本机识别无需 JeV Key，不产生额外的模型请求。插件不改主对话上下文，不向主模型写入提示。DeepSeek 主会话依旧按你的 DSH 设置运行和计费。
+让 DeepSeek 画一只骑自行车的鹈鹕。等了半天，屏幕上还是「思考中」。它在画车轮，还是在想怎么让两只蹼脚踩准踏板？
 
-| 展开回看转述与阶段小结 | 回答结束后自动折叠 |
+这次网页从发出请求到回答完成用了 **8 分 36 秒**。开了 Jev 筛选和 Flash 转述后，等了约 6 秒，聊天里就出现了「正在规划骑行动画与海边场景布局」。随后的小结提到了蹼脚与车轮的联动、海浪和灯塔。
+
+下面是同一段对话的两种显示方式。在 **进度设置 → 显示 → 小结样式** 里切换，已有记录也会跟着变。
+
+| 行内小结（默认） | 原生正文 |
 | --- | --- |
-| ![展开重复扣款复盘的进展和小结](docs/images/thinkout-open.png) | ![进展折叠成一行，保留原生回答](docs/images/thinkout-end.png) |
+| ![行内小结，保留灰色小结标签](docs/images/thinkout-tagged.png) | ![原生正文，去掉小结标签](docs/images/thinkout-plain.png) |
 
-上图回看一轮虚构的重复扣款复盘。OpenCode 筛选片段，DeepSeek Flash 生成转述。新版本用同一份记录演示展开和折叠。默认的本机模式只用预设词表概括动作和主题，无法还原具体数字、判断或结论。
+回答结束后，本轮进展自动收成一行。点开可以回看，下一轮单独记录。
 
-## 三步启用 Jev 和 Flash 转述
+## 在 DSH 里安装
 
-本仓库是社区插件 `dsh-jev-thinkout`，安装包和插件标识为 `dsh-jev-progress`。本版面向 DSH `0.4.0-rc.2` 和 `0.4.1-alpha.1`，支持官方 DeepSeek Flash 和 Pro 渠道。也可只用默认的本机识别。
+1. 打开侧栏 **插件 → 添加插件**，在「包名或地址」粘贴下面的包名，点「安装」。
 
-1. 在 DSH 侧栏打开「插件 → 添加插件」，将 `dsh-jev-progress@0.7.2` 粘贴到「包名或地址」，点击「安装」。装好后在「已安装」中选中 `dsh-jev-progress`，打开「启用插件」。如有重启提示，按提示操作。
-2. 新建 Flash 或 Pro 会话，开启思考。点输入框上方 JeV 右侧的调节图标。
-3. 阅读发送范围及费用，点「本会话启用 Jev + 付费 Flash」。无需填写 OpenCode Key 即可尝试。看到「JeV · OpenCode」后发送一条任务，例如“重复扣款如何验证修复？只写方案，不执行测试。”
+   ```text
+   dsh-jev-thinkout
+   ```
 
-只想看本机进展，完成第 1 步后即可使用。升级、离线安装和命令行用法见[使用指南](docs/user-guide.md)。
+2. 在「已安装」里选中这个插件，打开 **启用插件**。如果 DSH 提示重启，按提示操作。
+3. 新建 Flash 或 Pro 会话并开启思考。输入框上方出现 JeV 进度条后，就可以发任务了。
 
-OpenCode Jev 1.13 筛选限时免费，DeepSeek Flash 转述单独计费。只有后续候选片段会送去筛选。打开设置不会开启联网，点击启用也不会重发历史对话。服务异常会回到本机。若要停止，在「进度来源」选「本机识别」并确认。
+默认使用**本机识别**，不用填 Key，插件不额外调用模型。它根据关键词和工具事件显示简短状态，例如「正在梳理实现方案」。
 
-如果安装源还未同步，可在「安装源」中选「npm 官方源」，或从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/tag/v0.7.2) 下载 `.tgz`，把文件在 DSH 所在电脑上的完整路径粘贴到「包名或地址」。远程 Web 用户建议使用包名。
+**想看到上面那样的具体转述？** 点进度条右侧的调节图标，阅读「进度来源」里的发送范围和费用，点 **本会话启用 Jev + 付费 Flash**。看到「JeV · OpenCode」后，发送下一条任务。OpenCode 可免 Key 尝试，首次请求时才会连接。
 
-## 使用
+安装源查不到时，可切换到「npm 官方源」，或从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/latest) 下载 `.tgz`，把它在 DSH 所在电脑上的完整路径粘贴到「包名或地址」。命令行安装和升级见[使用指南](docs/user-guide.md)。
 
-- **读进展**　输入框上方的单行进度显示当前活动。点击左侧回看历史，点击“流程”查看各轮记录和工作项。没有可靠关系时只展示记录。
-- **看转述**　聊天会自动显示提炼后的任务活动。回复结束后，点击“JeV · 进展与阶段小结”展开。没有匹配到具体内容时可能只有简短状态。
-- **选来源**　点击调节图标进入“进度来源”。本机识别适合日常使用。需要自然语言转述可选择“本机 + Flash 转述”。也可选 Cloudflare Clef Flash 或 OpenCode Jev 1.13 Free 做筛选。两项都用 DeepSeek Flash 转述，另行计费，即使主回复使用 Pro 也一样。
-- **调界面**　打开“进度设置 → 显示”，选“概括”“关键进展”或“详细”。默认按关键动作分行，阶段有新发现时补一两句。小结默认带灰色行内标签，选“原生正文”可去掉标签。切换显示不会增加调用。在“连接与用量”查看辅助调用。隐藏进度条不会停止已经开启的联网处理。
+## 选择想看的内容
 
-## 隐私与费用
+- **想少看几行**　进入「进度设置 → 显示」，在「概括」「关键进展」「详细」间切换。默认每个关键动作一行，有新发现时补一两句小结。切换档位不会增加模型调用。
+- **想回看刚才的步骤**　点击「JeV · 进展与阶段小结」，或用 Tab 选中后按 Enter。点进度条左侧回看历史，点「流程」查看各轮工作项。
 
-本机模式在宿主上匹配任务主题、阶段和工具事件，缓存有限的进度和用量记录。联网模式需要在当前会话里明确开启。重启插件或释放会话缓存后恢复本机识别，旧设置和已有 Key 不会自动开启联网。
+短任务可能只有一条状态。转述来自模型，可能漏掉信息或把计划说成执行结果。判断测试是否通过，请看实际工具回执。
 
-可选的 Flash 转述会向当前 DeepSeek 渠道发送筛选后的片段和必要的近期上下文。默认每轮最多 4 次辅助请求，可改成 2 次或 8 次。[DeepSeek 官方价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)按时段和用量计算。
+## 费用和数据去向
 
-### 两种新筛选服务
-
-| 选择 | 使用条件 | 内容处理 |
+| 进度来源 | 插件把内容交给谁 | 额外费用 |
 | --- | --- | --- |
-| [Cloudflare Clef Flash](https://developers.cloudflare.com/workers-ai/models/clef-flash/) | 需 Account ID 和有权限的 Workers AI Token。[每日免费额度](https://developers.cloudflare.com/workers-ai/platform/pricing/)与其他模型共享 | [标准无状态推理承诺零留存](https://developers.cloudflare.com/workers-ai/platform/data-usage/)，存在法律例外，可留运营元数据 |
-| [OpenCode Jev 1.13 Free](https://opencode.ai/docs/console/models/) | 可先不填 Key，限时免费，地区和额度可能受限 | [普通推理不保存提示词](https://opencode.ai/legal/privacy-policy)，仍转给上游执行。插件只请求免费型号 |
+| 本机识别（默认） | 只在 DSH 所在电脑处理 | 0 元 |
+| 本机 + Flash 转述 | 在本机筛选，选中的片段交给当前 DeepSeek 渠道 | Flash 转述费 |
+| [OpenCode Jev 1.13 Free](https://opencode.ai/docs/console/models/) + Flash | 候选片段交给 OpenCode 及上游，选中的片段交给 DeepSeek | 筛选限时免费，Flash 转述计费 |
+| [Cloudflare Clef Flash](https://developers.cloudflare.com/workers-ai/models/clef-flash/) + Flash | 候选片段交给 Cloudflare，选中的片段交给 DeepSeek | 筛选用 [Workers AI 共享额度](https://developers.cloudflare.com/workers-ai/platform/pricing/)，另计 Flash 转述费 |
 
-选中服务并确认后，插件把后续候选片段逐段发给这一家。会先过滤代码块、过长行和常见敏感信息，但无法保证清除所有私密内容。选中的片段、任务类别和近期小结还会发给当前 DeepSeek 渠道，其留存政策单独适用。默认每轮最多筛选 8 次、转述 4 次。任何一步失败即切回本机，除非你重新启用，不会换一家重发。操作和权限见[使用指南](docs/user-guide.md)。
+**画鹈鹕这一次多花了多少？** 完整生成网页的那一轮，主任务约 0.548 元，Jev 筛选免费，3 次 Flash 转述合计约 0.00184 元，约为主任务费用的 **0.34%**。按本轮空闲时段的 token 用量估算，未计入此前两轮未完成的尝试。
 
-### 旧版 System Duo
+**转述 100 次大约多少钱？** 有完整用量记录的 51 次 Flash 转述样本，共消耗 19,515 个未命中缓存的输入 token、30,336 个缓存命中 token 和 3,137 个输出 token。按 2026 年 12 月 30 日的 [DeepSeek 官方单价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)折算，相同用量下每 100 次转述空闲时约 **0.064 元**，高峰时约 **0.128 元**。一轮对话可能转述多次，主回答费用另计。
 
-旧版选项使用 [System Duo](https://app.vllm-sr.ai/docs/decisions) 筛选任务目标、思考片段及部分工具信息。其[免费额度](https://app.vllm-sr.ai/docs/limits)仅适用于符合[服务条款](https://app.vllm-sr.ai/terms)的成年用户进行非商业研究和评估。[隐私政策](https://app.vllm-sr.ai/privacy)说明会记录请求和响应，可用于训练和公开脱敏数据。JeV 还可以接入 Flash 摘要或 DSH 原生翻译，这两项会额外发送选中内容。请勿对敏感任务启用联网选项。
+即使主回答用 Pro，辅助转述也用 Flash。Jev 模式默认每轮最多筛选 8 次、转述 4 次。在「连接与用量」里可查实际调用次数。使用第三方渠道时，以该渠道账单为准。
 
-## 文档与开发
+**处理敏感内容时建议留在本机。** 联网只对当前会话后续片段生效，Flash 还会收到任务类别和近期小结。使用 OpenCode 或 Clef 时，筛选或转述失败会自动退回本机。其他模式请主动停止联网。在「进度来源」选择「本机识别」，点击「停止联网，切回本机」。仅隐藏进度条不会停止联网。插件不修改主会话提示词，主会话仍按你的 DSH 配置运行。
 
-[使用指南](docs/user-guide.md) · [实现说明](docs/architecture.md) · [开发与发布](docs/development.md) · [计费插件接入](integrations/dsh-cost-meter/README.md) · [更新记录](CHANGELOG.md)
+<details>
+<summary>服务商隐私说明和其他接入方式</summary>
+
+[OpenCode 的隐私政策](https://opencode.ai/legal/privacy-policy)说明普通推理不保存提示词，实际推理仍经过上游。[Cloudflare 的数据使用说明](https://developers.cloudflare.com/workers-ai/platform/data-usage/)列出了标准无状态推理的留存政策、法律例外和运营元数据。Clef Flash 需要 Account ID 和具备 Workers AI 推理权限的 Token。DeepSeek 渠道的留存规则另行适用。
+
+插件会过滤代码块、过长行和部分敏感信息，无法保证去掉全部隐私内容。旧版 [System Duo](https://app.vllm-sr.ai/docs/decisions) 会收到任务目标、思考片段和部分工具信息。[免费额度](https://app.vllm-sr.ai/docs/limits)仅面向符合[条款](https://app.vllm-sr.ai/terms)的成年用户作非商业研究和评估，[隐私政策](https://app.vllm-sr.ai/privacy)允许记录请求和响应、训练及公开脱敏数据。
+
+</details>
+
+## 兼容性与开发
+
+已在 DSH `0.4.0-rc.2` 和 `0.4.1-alpha.1` 上测试。请使用与宿主匹配的 CLI。客户端源码在 `web/`，生成文件在 `lib/client.js`。本地测试无需 API Key。
 
 ```sh
 npm ci --ignore-scripts
 npm run build
 npm test
 npm run check:release
-npm pack --dry-run
 ```
 
-测试使用合成样例，不需要真实 Key。客户端源文件在 `web/`，构建产物在 `lib/client.js`。本项目使用 [MIT 许可](LICENSE)，第三方材料见[来源说明](THIRD_PARTY_NOTICES.md)。
+[使用指南](docs/user-guide.md) · [实现说明](docs/architecture.md) · [开发与发布](docs/development.md) · [计费插件接入](integrations/dsh-cost-meter/README.md) · [更新记录](CHANGELOG.md) · [MIT 许可](LICENSE) · [第三方材料](THIRD_PARTY_NOTICES.md)

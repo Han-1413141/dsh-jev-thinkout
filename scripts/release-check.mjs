@@ -7,12 +7,19 @@ const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));
 const host=fs.readFileSync('src/host.js','utf8');
 if(!host.includes(`export const version = '${pkg.version}'`))throw Error('Host/package versions differ');
 const client=fs.readFileSync('lib/client.js','utf8');
+const patch=fs.readFileSync('cordis.patch.yml','utf8');
+if(pkg.name!=='dsh-jev-thinkout'||!host.includes(`export const name = '${pkg.name}'`)
+    ||!patch.split(/\r?\n/).some(line=>line.trim()===`name: ${pkg.name}`)
+    ||!client.includes(`load({id:"${pkg.name}"`)||!client.includes(`pkg?.name==='${pkg.name}'`)){
+  throw Error('Expected the same package name in npm, host, client and Cordis');
+}
 new vm.Script(client,{filename:'lib/client.js'});
 if(Buffer.byteLength(client)>262144)throw Error('Client bundle exceeds 256 KiB');
 const files=execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean);
 if(!files.length)throw Error('Stage the public source before checking the release');
 const allowedDocs=new Set(['docs/user-guide.md','docs/architecture.md','docs/development.md']);
 const allowedImages=new Set(['docs/images/jev-thinkout-progress.png','docs/images/dsh-native-response.png',
+  'docs/images/thinkout-plain.png','docs/images/thinkout-tagged.png',
   'docs/images/thinkout-open.png','docs/images/thinkout-end.png']);
 const pngSignature=Buffer.from([137,80,78,71,13,10,26,10]);
 const allowedScripts=new Set(['scripts/build-client.mjs','scripts/release-check.mjs','scripts/compare-decisions.mjs']);
