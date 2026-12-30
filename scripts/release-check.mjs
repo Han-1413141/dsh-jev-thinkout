@@ -26,6 +26,13 @@ const allowedScripts=new Set(['scripts/build-client.mjs','scripts/release-check.
 const problems=[];
 for(const file of files){
   if(/(?:^|\/)(?:\.local|node_modules|pelican-[^/]+)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|\.(?:xml|pem|key|pfx|p12|tgz)$/i.test(file))problems.push(file+': private/generated path');
+  if(file==='docs/images/thinkout-replay.webp'){
+    const preview=fs.readFileSync(file);
+    if(preview.length<30||preview.toString('latin1',0,4)!=='RIFF'||preview.readUInt32LE(4)!==preview.length-8
+        ||preview.toString('latin1',8,16)!=='WEBPVP8X'||!(preview[20]&2)
+        ||!preview.includes('ANIM')||!preview.includes('ANMF'))problems.push(file+': invalid animated WebP');
+    continue;
+  }
   if(file.startsWith('docs/')&&!allowedDocs.has(file)&&!allowedImages.has(file))problems.push(file+': development material');
   if(file.startsWith('scripts/')&&!allowedScripts.has(file))problems.push(file+': local helper');
   if(allowedImages.has(file)){

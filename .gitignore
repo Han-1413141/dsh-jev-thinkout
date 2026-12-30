@@ -21,6 +21,7 @@ coverage/
 !/docs/images/thinkout-tagged.png
 !/docs/images/thinkout-open.png
 !/docs/images/thinkout-end.png
+!/docs/images/thinkout-replay.webp
 /scripts/*
 !/scripts/build-client.mjs
 !/scripts/release-check.mjs

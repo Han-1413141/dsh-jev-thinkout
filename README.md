@@ -6,6 +6,14 @@
 
 这次网页从发出请求到回答完成用了 **8 分 36 秒**。开了 Jev 筛选和 Flash 转述后，等了约 6 秒，聊天里就出现了「正在规划骑行动画与海边场景布局」。随后的小结提到了蹼脚与车轮的联动、海浪和灯塔。
 
+[![约 14 秒快放预览，点击下载 40 秒完整版。先看原生等待，再看 Jev 筛选、Flash 转述和网页成品](https://raw.githubusercontent.com/Han-1413141/dsh-jev-thinkout/main/docs/images/thinkout-replay.webp)](https://github.com/Han-1413141/dsh-jev-thinkout/releases/download/v0.7.3/JeV-Thinkout.mp4)
+
+上方动图快放约 14 秒。[下载 40 秒完整版（MP4，1080p）](https://github.com/Han-1413141/dsh-jev-thinkout/releases/download/v0.7.3/JeV-Thinkout.mp4)
+
+片中用代码重现同一个任务。第一遍模拟收起思考详情后的等待，第二遍按实测进展回放，保留关键转述，压缩了等待时间。
+
+## 两种小结样式
+
 下面是同一段对话的两种显示方式。在 **进度设置 → 显示 → 小结样式** 里切换，已有记录也会跟着变。
 
 | 行内小结（默认） | 原生正文 |
