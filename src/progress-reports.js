@@ -7,7 +7,7 @@ export class ProgressReports {
     Object.assign(this,{now,onPublish,messages:[],pending:new Map(),latest:new Map(),
       sequence:0,coalesced:0,suppressed:0,summaryGoals:new Set(),disposed:false});
   }
-  key(update){return `${update.goalSeq??'goal'}:${update.turn??''}:${update.activity??update.text}`;}
+  key(update){return `${update.goalSeq??'goal'}:${update.turn??''}:${update.actionId??update.activity??update.text}`;}
   stage(update){return update.phase||'other';}
   signature(update){return `${update.intent}:${normalized(update.text)}`;}
   hasTaskSummary(goalSeq){return this.summaryGoals.has(goalSeq);}
@@ -46,17 +46,20 @@ export class ProgressReports {
     const candidates = this.messages.filter(message => !message.parts?.some(part =>
       this.key(part) === this.key(update) && (part.attemptId !== update.attemptId ||
         (part.contextId !== update.contextId && part.text !== update.text))));
-    const sameText=candidates.find(message=>message.kind==='progress'&&!message.cancelled&&
+    // A full report still accepts refinements of its own parts, but a new
+    // action must start or join another report instead of evicting one.
+    const available=candidates.filter(message=>message.parts?.length<12);
+    const sameText=available.find(message=>message.kind==='progress'&&!message.cancelled&&
       message.goalSeq===update.goalSeq&&message.turn===update.turn&&normalized(message.text)===normalized(update.text));
     const sameActivity=candidates.find(message=>message.kind==='progress'&&!message.cancelled&&
       message.parts?.some(part=>this.key(part)===this.key(update)));
-    const samePhase=candidates.find(message=>message.kind==='progress'&&!message.cancelled&&
+    const samePhase=available.find(message=>message.kind==='progress'&&!message.cancelled&&
       message.goalSeq===update.goalSeq&&message.turn===update.turn&&message.stage===this.stage(update));
     const existing=sameActivity??sameText??samePhase;
     const parts=new Map((existing?.parts??[]).map(part=>[this.key(part),part]));
     parts.set(this.key(update),{...update});
     const report={...update,id:existing?.id??`progress-${++this.sequence}`,kind:'progress',
-      at:this.now(),stage:this.stage(update),parts:[...parts.values()].slice(-12)};
+      at:this.now(),stage:this.stage(update),parts:[...parts.values()]};
     if(existing){this.messages[this.messages.indexOf(existing)]=report;this.coalesced++;}
     else this.messages.push(report);
     this.latest.set(this.key(update),{...update});

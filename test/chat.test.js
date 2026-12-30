@@ -219,3 +219,75 @@ test('recap source respects the rewrite flag and historical Flash display caches
     assert.equal(view.messages[0].summarySource,source);
   }
 });
+
+test('brief, key and detail reuse public records without mixing turns or exposing a cancelled attempt',()=>{
+  const summary='重复扣款已确认。库存只减了一次。流水号有两条。';
+  const rows=[
+    {id:'p0',kind:'progress',activity:'verify',text:'上一轮动作',turn:1,step:1,sourceAt:20},
+    {id:'p1',kind:'progress',activity:'verify',text:'核对扣款',turn:2,step:1,sourceAt:30},
+    {id:'p2',kind:'progress',activity:'fix',text:'排查库存',turn:2,step:2,sourceAt:40},
+    {id:'r1',kind:'stage_summary',turn:2,step:2,text:summary,sourceAt:41,local:true,rewritten:true},
+    {id:'p3',kind:'progress',activity:'thinking',local:true,text:'等待',turn:2,step:3,sourceAt:42},
+  ];
+  const node={id:'a',turn:2,step:1,firstAt:32,local:true,rewritten:true,summaryMode:'clef',
+    text:'核对流水号',summary:'发现两笔独立流水。',raw:'PRIVATE',attemptId:'PRIVATE'};
+  const nodes=[node,{...node,id:'b',cancelled:true,text:'PRIVATE'},
+    {...node,id:'c',rewritten:false,text:'PRIVATE'},{...node,id:'d',turn:4,text:'PRIVATE'},
+    {...node,id:'e',text:'排查库存',summary}];
+  const render=detail=>projectProgress(payload(nodes,{messages:rows,outputPolicy:{detail}}),{sessionId:'s1'});
+  const brief=render('brief'),key=render('key'),detail=render('detail');
+  assert.deepEqual(brief.messages.map(m=>m.text),['上一轮动作','排查库存','重复扣款已确认。']);
+  assert.equal(key.messages.find(m=>m.kind==='stage_summary').text,'重复扣款已确认。库存只减了一次。');
+  assert.ok(detail.messages.some(m=>m.text===summary));
+  assert.ok(detail.messages.some(m=>m.text==='核对流水号'));
+  assert.equal(detail.messages.filter(m=>m.text==='排查库存').length,1);
+  assert.doesNotMatch(JSON.stringify(detail),/PRIVATE/);
+  assert.equal(mergeProgress(detail,brief).messages.length,3);
+  assert.equal(rows[3].text,summary);
+});
+test('compact recaps keep qualifications and decimal amounts intact',()=>{
+  const text='现有报价 2.35 元。仅在预付时有效。第三项。';
+  const view=projectProgress(payload([],{messages:[{id:'one',kind:'stage_summary',turn:1,text}],outputPolicy:{detail:'brief'}}));
+  assert.equal(view.messages[0].text,'现有报价 2.35 元。仅在预付时有效。');
+  assert.equal(view.messages[0].fullRecap,text);
+});
+
+test('key view keeps separate payment and inventory actions plus their findings in source order',()=>{
+  const nodes=['扣款','库存'].map((workItem,i)=>({id:String(i),local:true,rewritten:true,turn:1,step:1,
+    activity:'verify',workItem,phase:'verify',sourceAt:30+i,text:'核对'+workItem,summary:workItem+'有差异。'}));
+  const last=nodes[1];
+  const messages=[{...last,kind:'progress'}, {...last,id:'r',kind:'stage_summary',text:last.summary}];
+  const project=detail=>projectProgress(payload(nodes,{messages,outputPolicy:{detail}})).messages.map(row=>row.text);
+  for(const mode of ['key','detail'])assert.deepEqual(project(mode),['核对扣款','扣款有差异。','核对库存','库存有差异。']);
+  assert.deepEqual(project('brief'),['核对库存','库存有差异。']);
+});
+test('routine local topics stay in detail; compact views preserve limitations and sentence boundaries',()=>{
+  const render=(text,detail)=>projectProgress(payload([],{messages:[
+    {turn:1,sourceAt:1,id:'n',text,kind:'stage_summary'},
+    {turn:1,sourceAt:2,id:'t',kind:'stage_summary',text:'本阶段涉及预算分配。',local:true,rewritten:false}
+  ],outputPolicy:{detail}})).messages.map(m=>m.text);
+  assert.deepEqual(render('第一项。\n第二项。\n第三项。','key'),['第一项。第二项。']);
+  assert.deepEqual(render('修复已上线。尚未通过回归测试。','brief'),['修复已上线。尚未通过回归测试。']);
+  assert.deepEqual(render('报价 2.35 元。库存充足。但仅限预付。','key'),['报价 2.35 元。但仅限预付。']);
+  assert.equal(render('汇总已更新。','detail').length,2);
+});
+
+test('a proposed check remains an action and never hides the last concrete finding',()=>{
+  const base={turn:1,step:1,phase:'verify',local:true,rewritten:true,workItem:'流水',activity:'verify'};
+  const nodes=[
+    {...base,id:'a',sourceAt:1,text:'核对扣款',summary:'发现两笔扣款。'},
+    {...base,id:'b',sourceAt:2,text:'整理核查项',summary:'拟核查重试是否复用了同一请求标识。'},
+  ];
+  const messages=[{...nodes[1],kind:'progress'}, {...nodes[1],id:'r',kind:'stage_summary',text:nodes[1].summary}];
+  const render=detail=>projectProgress(payload(nodes,{messages,outputPolicy:{detail}})).messages.map(m=>m.text);
+  for(const level of ['brief','key'])assert.deepEqual(render(level),['发现两笔扣款。','整理核查项']);
+  assert.ok(render('detail').includes(nodes[1].summary));
+  for (const level of ['brief','key']) {
+    for (const fact of ['拟核查重试，但尚未收到流水。','计划任务重复执行了两次。','计划已取消，预算超支 30 元。']) {
+      messages[1].text=fact;
+      assert.ok(render(level).includes(fact));
+    }
+    messages[1].text='拟核查扣款是否已完成。';
+    assert.ok(render(level).includes('发现两笔扣款。'));
+  }
+});

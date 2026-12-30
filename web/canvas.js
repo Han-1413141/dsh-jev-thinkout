@@ -81,9 +81,12 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     <p class="jev-save-mode" role="status"></p>
     <div class="jev-local-note">本机识别只使用预设的阶段名称。主会话依旧由 DSH 按原设置处理。</div>
   </div>
-  <div class="jev-setting-section jev-policy-section"><label class="jev-setting-label">输出频率 <select class="jev-frequency" aria-label="输出频率"><option value="less">较少 · 合并小进展</option><option value="standard">适中</option><option value="more">较多 · 保留各项进展</option></select></label><label class="jev-setting-label jev-strictness-label">筛选严格程度 <select class="jev-strictness" aria-label="筛选严格程度"><option value="inclusive">宽松</option><option value="balanced">均衡</option><option value="strict">严格 · 重要进展优先</option></select></label><p>只整理有新内容的进展。</p>
+  <div class="jev-setting-section jev-policy-section"><label class="jev-setting-label">筛选频率 <select class="jev-frequency" aria-label="筛选频率"><option value="less">较少</option><option value="standard">适中</option><option value="more">较多</option></select></label><label class="jev-setting-label jev-strictness-label">筛选严格程度 <select class="jev-strictness" aria-label="筛选严格程度"><option value="inclusive">宽松</option><option value="balanced">均衡</option><option value="strict">严格 · 重要进展优先</option></select></label><p>只整理有新内容的进展。</p>
   <details class="jev-thresholds"><summary>${uiIcon('chevron')}调整具体阈值</summary><label>新信息置信阈值 <output class="jev-novelty-value"></output><input class="jev-novelty" aria-label="新信息置信阈值" type="range" min="0.5" max="0.95" step="0.05"></label><label>进展置信阈值 <output class="jev-worth-value"></output><input class="jev-worth" aria-label="进展置信阈值" type="range" min="0.3" max="0.95" step="0.05"></label><label>信息重要程度 <output class="jev-significance-value"></output><input class="jev-significance" aria-label="信息重要程度" type="range" min="0" max="4" step="0.2"></label><p>阈值越高，输出越少、筛选越严格。无关细节和重复句子始终过滤。</p><button class="jev-policy-reset" type="button">恢复默认</button></details><p class="jev-policy-note" role="status"></p></div>
-  <div class="jev-setting-section"><label class="jev-setting-label">摘要显示 <select class="jev-summary-appearance" aria-label="摘要显示"><option value="plain">普通正文</option><option value="tagged">带 JeV 标识</option></select></label><p class="jev-summary-appearance-note" role="status">带标识时，进度小结与模型回答更容易区分。</p></div>
+  <div class="jev-setting-section"><label class="jev-setting-label">聊天详细程度 <select class="jev-chat-detail" aria-label="聊天详细程度">
+    <option value="brief">概括</option><option value="key" selected>关键进展（默认）</option><option value="detail">详细</option>
+  </select></label><p class="jev-detail-note"></p><p class="jev-detail-status" role="status"></p></div>
+  <div class="jev-setting-section"><label class="jev-setting-label">小结样式 <select class="jev-summary-appearance" aria-label="小结样式"><option value="plain">原生正文</option><option value="tagged">行内小结</option></select></label><p class="jev-summary-appearance-note" role="status">行内小结用灰色短标签区分进度和回答。</p></div>
   <div class="jev-setting-section"><label class="jev-setting-label">流程方向 <select class="jev-flow-direction-setting" aria-label="流程方向"><option value="horizontal">横向 · 从左到右</option><option value="vertical">竖向 · 从上到下</option></select></label><p class="jev-flow-direction-note" role="status">按会话保存，流程窗口也可直接切换。</p></div>
   <div class="jev-setting-section"><label class="jev-setting-label">进度外观 <select class="jev-appearance" aria-label="进度外观"><option value="whale">蓝色动态鲸尾</option><option value="orbit">动态思考</option><option value="native">原生思考标签</option><option value="none">纯文字 · 无标识</option></select></label><div class="jev-appearance-preview" data-jev-animate="true"></div><p class="jev-appearance-note" role="status">执行时播放，结束后静止</p></div>
   <div class="jev-setting-section"><label class="jev-display-label"><span>显示输入框上方的进度<small>关闭后仍可查看流程和设置</small></span><input class="jev-display-switch" type="checkbox" role="switch" aria-label="显示输入框上方的进度" checked></label><p class="jev-display-note" role="status"></p></div>
@@ -182,18 +185,30 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   let selectedMode='local',modeSaving=false,requestVersion=0,modeDraft=null,canTranslate=false,canNarrate=false;
   let selectedAppearance='whale',appearanceSaving=false,historySignature='';
   let summaryAppearanceSaving=false,selectedSummaryAppearance='plain';
-  const policyControls=['.jev-frequency','.jev-strictness','.jev-novelty','.jev-worth','.jev-significance','.jev-policy-reset'];
+  const detailNotes = {
+    brief:'每轮保留最近的动作，小结优先展示一句发现。',
+    key:'每换一个实质动作显示一行，有新发现时补一至两句小结。',
+    detail:'展开更多已生成的转述和阶段发现，重复内容仍会合并。',
+  };
+  const policyControls=['.jev-chat-detail','.jev-frequency','.jev-strictness','.jev-novelty','.jev-worth','.jev-significance','.jev-policy-reset'];
   function showPolicy(){
+    const detail=selectedPolicy.detail ?? 'key';
+    q('.jev-chat-detail').value=detail;
+    q('.jev-detail-note').textContent=detailNotes[detail]+' 只改变本会话的显示，不增加调用。';
     q('.jev-frequency').value=selectedPolicy.frequency;q('.jev-strictness').value=selectedPolicy.strictness;
     for(const key of ['novelty','worth','significance']){q('.jev-'+key).value=selectedPolicy[key];q('.jev-'+key+'-value').textContent=Number(selectedPolicy[key]).toFixed(key==='significance'?1:2);}
   }
-  async function savePolicy(policy){
+  async function savePolicy(policy,detailChange=false){
+    const note=q(detailChange?'.jev-detail-status':'.jev-policy-note');
     if(policySaving||!setOutputPolicy)return;policySaving=true;requestVersion++;
-    policyControls.forEach(selector=>q(selector).disabled=true);q('.jev-policy-note').textContent='正在保存…';
-    try{const value=await setOutputPolicy(policy);if(disposed)return;selectedPolicy=value.state.outputPolicy;render(value);q('.jev-policy-note').textContent='已保存，对后续进展生效。';}
-    catch{if(!disposed)q('.jev-policy-note').textContent='未能保存，请重试。';}
+    policyControls.forEach(selector=>q(selector).disabled=true);note.textContent='正在保存…';
+    if(!detailChange)delete policy.detail;
+    try{const value=await setOutputPolicy(policy);if(disposed)return;selectedPolicy=value.state.outputPolicy;render(value);note.textContent=detailChange?'当前聊天已更新。':'已保存，对后续进展生效。';}
+    catch{if(!disposed)note.textContent='未能保存，请重试。';}
     finally{policySaving=false;if(!disposed){showPolicy();policyControls.forEach(selector=>q(selector).disabled=!setOutputPolicy);}}
   }
+  q('.jev-chat-detail').disabled=!setOutputPolicy;
+  q('.jev-chat-detail').onchange=()=>void savePolicy({detail:q('.jev-chat-detail').value},true);
   q('.jev-frequency').onchange=()=>{const p={...selectedPolicy,frequency:q('.jev-frequency').value};delete p.novelty;void savePolicy(p);};
   q('.jev-strictness').onchange=()=>{const p={...selectedPolicy,strictness:q('.jev-strictness').value};delete p.worth;delete p.significance;void savePolicy(p);};
   for(const key of ['novelty','worth','significance']){q('.jev-'+key).oninput=()=>q('.jev-'+key+'-value').textContent=Number(q('.jev-'+key).value).toFixed(key==='significance'?1:2);q('.jev-'+key).onchange=()=>void savePolicy({...selectedPolicy,[key]:Number(q('.jev-'+key).value)});}
@@ -290,7 +305,7 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     try {
       const result=await setSummaryAppearance(appearance);if(disposed)return;
       summaryAppearanceSaving=false;render(result);
-      q('.jev-summary-appearance-note').textContent='已保存 · 摘要穿插在对应思考之间。';
+      q('.jev-summary-appearance-note').textContent='已保存，当前聊天已更新。';
     } catch {
       if(disposed)return;
       q('.jev-summary-appearance').value=previous;
@@ -533,7 +548,7 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     connectionStatus=data?.connection??connectionStatus;billingStatus=data?.billingIntegration??billingStatus;
     current=data?.state??data;
     if(!directionSaving){selectedFlowDirection=(current?.flowDirection??data?.flowDirection)==='vertical'?'vertical':'horizontal';flow.setDirection(selectedFlowDirection);for(const selector of ['.jev-flow-direction','.jev-flow-direction-setting'])q(selector).value=selectedFlowDirection;}
-    if(!policySaving){selectedPolicy=current?.outputPolicy??selectedPolicy;showPolicy();}
+    if(!policySaving){selectedPolicy=current?.outputPolicy??data?.outputPolicy??selectedPolicy;showPolicy();}
     if(!displaySaving) {
       const visible=(current?.showStatusBar??data?.showStatusBar)!==false;
       root.dataset.showStatusBar=String(visible);q('.jev-display-switch').checked=visible;

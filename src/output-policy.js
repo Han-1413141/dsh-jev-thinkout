@@ -4,7 +4,8 @@ export const STRICTNESS=Object.freeze({inclusive:{worth:0.4,significance:0},bala
 export function normalizeOutputPolicy(value={}) {
   const frequency=Object.hasOwn(FREQUENCIES,value.frequency)?value.frequency:'standard';
   const strictness=Object.hasOwn(STRICTNESS,value.strictness)?value.strictness:'balanced';
-  return {frequency,strictness,novelty:clamp(value.novelty,0.5,0.95,FREQUENCIES[frequency]),
+  const detail=['brief','key','detail'].includes(value.detail)?value.detail:'key';
+  return {frequency,strictness,detail,novelty:clamp(value.novelty,0.5,0.95,FREQUENCIES[frequency]),
     worth:clamp(value.worth,0.3,0.95,STRICTNESS[strictness].worth),
     significance:clamp(value.significance,0,4,STRICTNESS[strictness].significance)};
 }

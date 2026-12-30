@@ -160,6 +160,14 @@ test('host does not return or persist provider keys, even if an old session is s
     assert.ok(!JSON.stringify(body).includes(fake));
     return body.result;
   }
+  await rpc('policy',{policy:{frequency:'less',strictness:'strict',worth:.8}});
+  const display=await rpc('policy',{policy:{detail:'detail'}});
+  assert.equal(display.value.state.outputPolicy.detail,'detail');
+  assert.equal(display.value.state.outputPolicy.worth,.8);
+  assert.equal(display.value.state.flashLimit,2);
+  const reset=await rpc('policy',{policy:{}});
+  assert.equal(reset.value.state.outputPolicy.detail,'detail');
+  assert.equal(reset.value.state.flashLimit,4);
   const added=await rpc('provider-key',{provider:'clef',accountId,key:fake});
   assert.equal(added.value.decisionProviders.clef.configured,true);
   assert.equal(added.value.summaryMode,'local');
@@ -307,4 +315,66 @@ test('automatic fallback keeps local checklist status and in-flight tool identit
   p.onEvent({type:'tool/result',data:{message:{toolCallId:'t',isError:true}}});
   assert.equal(p.snapshot().message,'工具执行出错');
   assert.doesNotMatch(JSON.stringify(p.snapshot()),/ORIGINAL_GOAL/);
+});
+
+test('detail selection stays local, survives restore and never changes either request cap',async t=>{
+  let sent=0;
+  const decisions={async decide(){sent++;return decodeDecision('opencode',answer('opencode'));}};
+  const p=new ProgressPipeline({sessionId:'s',summaryMode:'opencode',decisions,narrator:async()=>written});
+  const fresh=new ProgressPipeline({sessionId:'s',decisions});
+  t.after(()=>{p.dispose();fresh.dispose();});
+  assert.equal(p.outputPolicy.detail,'key');
+  turn(p,phrase);await p.settle();
+  const ledger=JSON.stringify(p.snapshot().decisionUsage);
+  for(const detail of ['brief','key','detail']) {
+    p.setOutputPolicy({...p.outputPolicy,detail});
+    assert.equal(p.snapshot().flashLimit,4);
+    assert.equal(JSON.stringify(p.snapshot().decisionUsage),ledger);
+    assert.equal(p.stats.narrated,1);
+  }
+  fresh.restore(p.snapshot());
+  assert.equal(fresh.outputPolicy.detail,'detail');
+  assert.equal(fresh.summaryMode,'local');
+  fresh.setOutputPolicy({detail:'unknown'});
+  assert.equal(fresh.outputPolicy.detail,'key');
+  assert.equal(sent,1);
+});
+
+test('local tool transitions coalesce consecutive repeats but preserve returning to a task',t=>{
+  const p=new ProgressPipeline({sessionId:'s'});
+  t.after(()=>p.dispose());
+  p.onEvent({type:'turn/start',data:{turn:1}});
+  for(const [i,name] of ['read','read','edit','read'].entries()) {
+    p.onEvent({type:'tool/call',data:{name,callId:String(i)}});
+  }
+  const parts=p.messages.flatMap(m=>m.parts??[]);
+  assert.equal(parts.length,3);
+  assert.equal(new Set(parts.map(row=>row.actionId)).size,3);
+  assert.deepEqual(p.graph.nodes.map(row=>row.activity),['research','implement','research']);
+});
+
+test('local and Flash selection keep different subjects of the same action',async t=>{
+  for (const summaryMode of ['local','flash']) {
+    let requests=0;
+    const p=new ProgressPipeline({sessionId:'s',summaryMode,narrator:async()=>{requests++;return written;}});
+    t.after(()=>p.dispose());
+    turn(p,'先核对预算。\n再次核对预算。\n接着核对排班。\n返回核对预算。');
+    await p.settle();
+    const rows=p.messages.flatMap(m=>m.parts??[]).filter(row=>row.activity==='verify');
+    assert.deepEqual(rows.map(r=>r.subject),['预算分配','班次分配','预算分配']);
+    assert.equal(requests,summaryMode==='flash'?3:0);
+  }
+});
+
+test('distinct search tools and a long sequence of edits retain all actions within the history limit',t=>{
+  const p=new ProgressPipeline({sessionId:'s'});
+  t.after(()=>p.dispose());
+  p.onEvent({type:'turn/start',data:{turn:1}});
+  const tools=['glob','grep','grep',...Array.from({length:26},(_,i)=>i%2?'edit':'read')];
+  for (const [i,name] of tools.entries())p.onEvent({type:'tool/call',data:{name,callId:String(i)}});
+  const rows=p.messages.flatMap(m=>m.parts??[]);
+  assert.ok(p.messages.every(m=>(m.parts?.length??0)<=12));
+  assert.equal(rows.length,28);
+  assert.deepEqual(rows.filter(r=>r.activity==='search').map(r=>r.text),['正在查找文件','正在查找内容']);
+  assert.equal(new Set(rows.map(row=>row.actionId)).size,28);
 });

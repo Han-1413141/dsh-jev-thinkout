@@ -1,3 +1,4 @@
+import { normalizeOutputPolicy } from './output-policy.js';
 import { combinedDecisionUsage } from './screening.js';
 import { pluginDirectory } from './credentials.js';
 import { createDecisionRouter, isDecisionMode } from './decisions.js';
@@ -13,7 +14,7 @@ import { createCostIntegration } from './cost-integration.js';
 import { createKeyManager } from './key-manager.js';
 
 export const name = 'dsh-jev-progress';
-export const version = '0.7.0';
+export const version = '0.7.1';
 export const inject = ['llm'];
 
 export async function apply(ctx, config = {}) {
@@ -194,7 +195,7 @@ export async function apply(ctx, config = {}) {
     };
     const currentMode = id => sessions.get(id)?.summaryMode ?? 'local';
     const result=(id,state)=>({
-      version,enabled,decisionProviders:decisions.status(),translatorAvailable:!!translator,flashAvailable:!!narrator,configured:!!client.apiKey,connection:keys.status(),billingIntegration:billing.status(),summaryMode:currentMode(id),appearance:state?.appearance??appearance,summaryAppearance:state?.summaryAppearance??summaryAppearance,showStatusBar:state?.showStatusBar??showStatusBar,flowDirection:state?.flowDirection??flowDirection,
+      version,enabled,outputPolicy:state?.outputPolicy??normalizeOutputPolicy(config.outputPolicy),decisionProviders:decisions.status(),translatorAvailable:!!translator,flashAvailable:!!narrator,configured:!!client.apiKey,connection:keys.status(),billingIntegration:billing.status(),summaryMode:currentMode(id),appearance:state?.appearance??appearance,summaryAppearance:state?.summaryAppearance??summaryAppearance,showStatusBar:state?.showStatusBar??showStatusBar,flowDirection:state?.flowDirection??flowDirection,
       observation:routes.get(id)||'not_observed',
       state:visibleState(id,state),
     });
@@ -247,7 +248,12 @@ export async function apply(ctx, config = {}) {
       const {sessionId:id,policy}=envelope.payload;
       if(!policy||typeof policy!=='object'||Array.isArray(policy))return new Response('Invalid output policy',{status:400});
       const pipeline=get(id);if(!pipeline)return new Response('Busy',{status:503});
-      pipeline.setOutputPolicy(policy);store.schedule(pipeline.snapshot());store.flush();
+      // Display changes arrive as a single-field patch. Never replace a
+      // frequency or threshold from an older window when toggling detail.
+      const changeDetail=Object.keys(policy).length===1 && Object.hasOwn(policy,'detail');
+      pipeline.setOutputPolicy(changeDetail ? {...pipeline.outputPolicy,detail:policy.detail}
+        : {...policy,detail:pipeline.outputPolicy.detail});
+      store.schedule(pipeline.snapshot());store.flush();
       return Response.json({type:'server-response',rpcId:envelope.rpcId,result:{ok:true,value:result(id,pipeline.snapshot())}});
     });
     register('jev-progress/mode',async envelope=>{

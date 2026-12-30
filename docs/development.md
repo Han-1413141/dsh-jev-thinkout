@@ -26,10 +26,10 @@ npm run build
 npm pack --pack-destination .
 ```
 
-然后安装生成的 `dsh-jev-progress-0.7.0.tgz`：
+然后安装生成的 `dsh-jev-progress-0.7.1.tgz`：
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-progress-0.7.0.tgz
+dsh plugin --profile desktop add ./dsh-jev-progress-0.7.1.tgz
 ```
 
 开发时可使用独立的 DSH profile，避免与日常配置混在一起。宿主读取 `cordis.patch.yml` 自动加载插件。只有旧版 System Duo + 原生翻译模式需要 DSH 原生翻译插件。
@@ -66,7 +66,7 @@ Cloudflare 使用正式 REST 地址，凭据要求见[使用指南](user-guide.m
 
 ## 提交范围
 
-提交源码、检查、构建结果和用户文档。不要提交 `.local/`、会话日志、凭据、账本、本机绝对路径、独立示例项目或临时研究材料。测试中的输入使用合成文本。`docs/images/` 保留了两张原有授权截图。两张 thinkout 截图来自虚构的读书会预算题。发布检查逐项核对截图白名单。
+提交源码、检查、构建结果和用户文档。不要提交 `.local/`、会话日志、凭据、账本、本机绝对路径、独立示例项目或临时研究材料。测试中的输入使用合成文本。`docs/images/` 保留了两张原有授权截图。两张 thinkout 截图取自隔离的 DSH Web，回看同一轮虚构的重复扣款复盘。更换截图时检查展开与折叠、两种小结样式、三档详细程度、窄屏和深色主题，排除本地路径、凭据及侧栏中的其他会话。发布检查逐项核对截图白名单。
 
 涉及提示词或筛选条件的修改，应检查首段、中途结果、重复计划、实现细节、取消和晚到结果；不要用更多输出条数代替内容质量。涉及计费的修改，应区分未知金额、目录估算和真实实扣。
 

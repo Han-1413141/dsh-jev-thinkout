@@ -190,17 +190,27 @@ export class ProgressPipeline {
   }
 
   // Local filtering and optional Flash rewriting have separate permissions.
-  observeLocal(activity, text, { attempt, at = this.now(), subject, excerpt, blockIndex, sourceOffset, selected, intent='active', narratorIntent=intent } = {}) {
+  observeLocal(activity, text, { attempt, at = this.now(), subject, excerpt, blockIndex, sourceOffset, selected, toolEvent=false, intent='active', narratorIntent=intent } = {}) {
     const turn = attempt?.turn ?? this.turn;
     const phase = ACTIVITY_PHASES[activity] ?? ({compare:'plan', search:'research', command:'implement'})[activity] ?? 'understand';
     this.localStatus = text;
-    if (!selected && this.localTopics.has(activity)) return;
+    const previousNode=this.graph.nodes.at(-1);
+    if (toolEvent && previousNode?.turn===turn && previousNode.toolEvent &&
+        previousNode.activity===activity && previousNode.text===text && !previousNode.cancelled) return;
+    // Compare only fixed local labels, never the source text. An explicit
+    // action can return after a change of subject. Generic hints stay once per turn.
+    const namedAction=!selected && !toolEvent && subject && !['focus','review'].includes(activity);
+    if (namedAction) {
+      if (previousNode?.turn===turn && !previousNode.cancelled && previousNode.activity===activity &&
+          previousNode.localSubject===subject) return;
+    } else if (!selected && !toolEvent && this.localTopics.has(activity)) return;
     // The introductory focus already describes this subject. Keep the
     // independent review slot available for a genuinely different subject.
     if (activity === 'review' && this.localTopics.has('focus') && subject === this.goalSubject) return;
     this.localTopics.add(activity);
     const update = {
       activity, phase, text, subject, turn, goalSeq:this.goalSeq, intent, summaryMode:selected,
+      actionId:toolEvent || namedAction ? 'action-'+(this.graph.nodeSequence+1) : undefined,
       step:attempt?.step, attemptId:attempt?.id, sourceAt:at, at:this.now(),
       relation:'unrelated', local:true, contextId:this.contextId, blockIndex, sourceOffset,
     };
@@ -211,8 +221,10 @@ export class ProgressPipeline {
     });
     if (!node) return;
     const stored = this.graph.nodes.at(-1);
-    Object.assign(stored, { turn, goalSeq:this.goalSeq, activity, contextId:this.contextId,
-      attemptId:update.attemptId, step:update.step, local:true, summaryMode:selected });
+    Object.assign(stored, { turn, goalSeq:this.goalSeq, activity, contextId:this.contextId, toolEvent,
+      localSubject:namedAction ? subject : undefined,
+      attemptId:update.attemptId, step:update.step, local:true, summaryMode:selected,
+      blockIndex,sourceOffset,sourceAt:update.sourceAt });
     this.lastNodeId = node.id;
     update.nodeId = node.id;
     this.reports.offer([update]);
@@ -460,7 +472,7 @@ export class ProgressPipeline {
     if (event.type === 'tool/call') {
       if (this.usesLocalFilter()) {
         const tool = localTool(data.name);
-        this.observeLocal(tool.activity, tool.text);
+        this.observeLocal(tool.activity, tool.text, {toolEvent:true});
         this.tools.set(data.callId, { local:true, ...tool });
         if (this.tools.size > 40) this.tools.delete(this.tools.keys().next().value);
         this.changed();
@@ -776,10 +788,20 @@ export class ProgressPipeline {
         const node=this.graph.nodes.find(node=>node.id===update.nodeId);
         const screened=isDecisionMode(mode);
         const inconsistent = !screened && update.intent==='planned' && /^(?:已经?|完成|已确认)/.test(status);
-        const text=update.refineStatus===false||!currentStatus?latest.text:
-          inconsistent ? update.text : screened ? statusLine(status,'observation') : statusLine(status,decision.intent.value);
-        if(node&&!node.cancelled&&node.intent===update.intent&&currentStatus) {
-          node.text=text;node.summaryMode=mode;if(summary)node.summary=summary;
+        const publicText=inconsistent ? update.text : statusLine(status,screened?'observation':decision.intent.value);
+        const text=update.refineStatus===false||!currentStatus ? latest.text : publicText;
+        if(node&&!node.cancelled&&node.intent===update.intent) {
+          if (update.local && written) {
+            // The graph owns a distinct node for each accepted local action.
+            // Keep a late rewrite on its own node, never on the current row.
+            node.rewritten=true;
+            node.text=publicText;
+            node.workItem=written.workItem??'';
+          } else if (currentStatus) node.text=text;
+          if (currentStatus || update.local) {
+            node.summaryMode=mode;
+            if(summary)node.summary=summary;
+          }
         }
         if(mode==='light'||mode==='flash'||isDecisionMode(mode))this.stats.narrated++;
         if (currentStatus && update.nodeId===this.lastNodeId && update.local) this.localStatus=text;

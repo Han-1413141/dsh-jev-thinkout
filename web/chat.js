@@ -104,6 +104,101 @@ export function unwrapProgressValue(payload) {
   return payload;
 }
 
+// Work only with public records. The viewer never starts a new request.
+function chatSourceOrder(a,b) {
+  return (Number(chatNodeTurn(a))-Number(chatNodeTurn(b))) ||
+    ((a.sourceAt??a.time??a.at??a.firstAt??0)-(b.sourceAt??b.time??b.at??b.firstAt??0)) ||
+    (Number(a.step??0)-Number(b.step??0)) ||
+    (Number(a.blockIndex??0)-Number(b.blockIndex??0)) ||
+    (Number(a.sourceOffset??0)-Number(b.sourceOffset??0)) ||
+    (Number(a.kind==='stage_summary')-Number(b.kind==='stage_summary'));
+}
+
+function routineRecap(row) {
+  if(!row.local || row.kind!=='stage_summary')return false;
+  const text=String(row.text??'').trim();
+  if(!row.rewritten && row.summaryMode!=='flash' && /^本阶段涉及/.test(text))return true;
+  // Flash may repeat a proposed check as a finding. Keep mixed summaries
+  // that also state a result, limitation or blocker.
+  const proposal=/^(?:拟|计划|准备|下一步|接下来)(?:先)?(?:核查|核对|查阅|检查|验证|复核|梳理|说明|在\s*\d+\s*字内)/u;
+  if(!proposal.test(text))return false;
+  // A conditional question such as “核查是否已完成” reports no result.
+  const statement=text.replace(/(?:是否|有无|能否)已/g,'');
+  return !/(?:已|发现|表明|显示|仍未|未能|尚|受阻|失败|无法|缺少|但|却|然而|[。！？]\s*\S)/u.test(statement);
+}
+
+function briefRows(rows) {
+  const latest=new Map();
+  for(const row of rows) {
+    const key=JSON.stringify([chatNodeTurn(row),row.kind==='progress'?'action':'recap']);
+    const previous=latest.get(key);
+    if(previous?.kind==='stage_summary' && row.kind!=='stage_summary')continue;
+    if(previous && row.activity==='thinking' && previous.activity!=='thinking')continue;
+    if(!previous || previous.activity==='thinking' ||
+       (row.kind==='stage_summary' && previous.kind!=='stage_summary') || chatSourceOrder(previous,row)<=0)latest.set(key,row);
+  }
+  return [...latest.values()].sort(chatSourceOrder);
+}
+
+function chatDetailRows(rows,state) {
+  const level=state.outputPolicy?.detail ?? 'key';
+  const detailed=level==='detail';
+  const visible=rows.filter(row=>row && (detailed || !routineRecap(row)));
+  const active=visible.filter(row=>!row.cancelled && !row.canceled);
+  const brief=level==='brief';
+  if(!Array.isArray(state.graph?.nodes))return brief?briefRows(active):visible;
+  const identity=row=>JSON.stringify([chatNodeTurn(row),row.kind,String(row.text??'').trim()]);
+  const action=row=>JSON.stringify([chatNodeTurn(row),row.activity,row.workItem||row.subject]);
+  const stage=row=>JSON.stringify([chatNodeTurn(row),row.step,row.phase,row.workItem]);
+  const seen=new Set(active.map(identity));
+  const actions=new Set(active.filter(r=>r.kind==='progress').map(action));
+  const stages=new Set(active.filter(r=>r.kind==='stage_summary').map(stage));
+  const present=new Set(active.map(row=>chatNodeTurn(row)));
+  const more=[];
+  // Preserve different objects of the same activity. Detailed view can
+  // also display earlier distinct rewrites of that same object.
+  for(const node of [...state.graph.nodes].reverse()) {
+    const oldRewrite=node?.rewritten==null && !!node?.summary && ['flash','clef','opencode'].includes(node?.summaryMode);
+    if(!node?.local || !(node.rewritten===true || oldRewrite) || node.cancelled || !present.has(chatNodeTurn(node)))continue;
+    for (const [kind,text] of [['progress',node.text],['stage_summary',node.summary]]) {
+      if (typeof text!=='string'||!text.trim())continue;
+      if(!detailed) {
+        if(kind==='progress' && (brief || !node.workItem || actions.has(action(node))))continue;
+        if(kind==='stage_summary' && (!node.phase || stages.has(stage(node))))continue;
+      }
+      const row={id:'detail/'+kind+'/'+node.id,kind,text,turn:node.turn,step:node.step,
+        local:true,rewritten:true,phase:node.phase,intent:node.intent,
+        sourceAt:node.sourceAt,blockIndex:node.blockIndex,sourceOffset:node.sourceOffset,at:node.firstAt};
+      if(!detailed && routineRecap(row))continue;
+      const key=identity(row);
+      if(seen.has(key))continue;
+      seen.add(key);
+      if(kind==='progress')actions.add(action(node));
+      else stages.add(stage(node));
+      more.push(row);
+    }
+  }
+  if(brief)return briefRows([...active,...more]);
+  return more.length?[...visible,...more].sort(chatSourceOrder):visible;
+}
+
+function visibleRecap(text,level) {
+  if(level==='detail')return text;
+  // Keep qualifying sentences even when they follow incidental detail.
+  const sentences=text.trim().split(/(?<=[。！？][”」』]?)[ \t\n]*|\n+/u).map(line=>line.trim()).filter(Boolean);
+  const condition=/^(?:但|不过|然而|实际上|除非|仅|只在|只有|前提|不代表|并不|仍|尚|暂未|未|需|不能|无法|还有待|注意|受限|须)/;
+  const retained=[sentences[0]];
+  const limits=sentences.slice(1).filter(line=>condition.test(line));
+  if(limits.length)retained.push(limits.join('；').replace(/。；/gu,'，'));
+  else if(level!=='brief' && sentences[1])retained.push(sentences[1]);
+  const preview=retained.join('');
+  if(preview.length>90) {
+    const extra=preview.search(/；\s*(?:拟|下一步|之后|接下来|建议|计划|可通过|准备)/u);
+    if(extra>12 && !/仅限|必须|除非|尚未|否则|前提/.test(preview.slice(extra)))return preview.slice(0,extra)+'。';
+  }
+  return preview || text;
+}
+
 /**
  * Read-only projection of the filtered progress graph. Only `node.text` is
  * copied into the message body; tool evidence, translation failures, issue
@@ -145,14 +240,15 @@ export function projectProgress(payload, { sessionId = '' } = {}) {
   // Messages retain every displayed update even when graph stages merge.
   // One progress report can contain several distinct activities. Only project
   // the accepted, public text of each part, never the source excerpt.
-  const nodes = Array.isArray(state.messages) ? state.messages.flatMap(node => {
+  let nodes = Array.isArray(state.messages) ? state.messages.flatMap(node => {
     if (node?.kind !== 'progress' || !Array.isArray(node.parts) || !node.parts.length) return [node];
     return node.parts.map((part, index) => ({
-      ...part, kind:'progress', id:node.id + '/' + (part.activity || index),
+      ...part, kind:'progress', id:node.id + '/' + (part.actionId || part.activity || index),
       cancelled:node.cancelled || part.cancelled,
     }));
   }) : state.graph?.nodes;
   if (!Array.isArray(nodes)) return result;
+  if (result.authoritative) nodes=chatDetailRows(nodes,state);
   const latestProgress=nodes.findLast(node=>node&&(node.kind==='progress'||!node.kind)&&!node.cancelled);
 
   const positions = new Map();
@@ -161,7 +257,8 @@ export function projectProgress(payload, { sessionId = '' } = {}) {
     if (node === null || typeof node !== 'object') continue;
     const rawText = typeof node.text === 'string' ? node.text.replace(/\r\n?/g, '\n').trim() : '';
     if (rawText === '') continue;
-    const text = rawText.slice(0, JEV_CHAT_MAX_TEXT);
+    const fullText=rawText.slice(0,JEV_CHAT_MAX_TEXT);
+    const text=node.kind==='stage_summary' ? visibleRecap(fullText,state.outputPolicy?.detail) : fullText;
     const id = chatMessageId(node, index, text);
     const turn = chatNodeTurn(node);
     const step = chatNodeStep(node);
@@ -185,6 +282,7 @@ export function projectProgress(payload, { sessionId = '' } = {}) {
         (state.turn==null||String(node.turn)===String(state.turn))&&
         (state.goalSeq==null||node.goalSeq===state.goalSeq)&&['active','planned'].includes(node.intent),
     };
+    if (text!==fullText)message.fullRecap=fullText;
     if (message.kind==='stage_summary' && node.local) {
       // Older display caches have no rewritten flag. In 0.6 only the
       // returned Flash recap had the flash summaryMode on a local record.
@@ -223,7 +321,7 @@ function sameProgressMessage(left, right) {
   return left.id === right.id &&
     left.kind === right.kind && left.local === right.local && left.placeholder === right.placeholder &&
     left.sessionId === right.sessionId &&
-    left.text === right.text &&
+    left.text === right.text && left.fullRecap===right.fullRecap &&
     left.turn === right.turn &&
     left.step === right.step &&
     left.canceled === right.canceled &&
@@ -233,7 +331,7 @@ function sameProgressMessage(left, right) {
     left.sourceOffset === right.sourceOffset &&
     left.blockIndex === right.blockIndex &&
     left.appearance === right.appearance &&
-    left.summaryAppearance === right.summaryAppearance &&
+    left.summaryAppearance === right.summaryAppearance && left.summarySource === right.summarySource &&
     left.animate === right.animate &&
     left.time === right.time;
 }
@@ -381,8 +479,13 @@ function updateMessageElement(parts, message) {
   article.dataset.jevAnimate=message.animate?'true':'false';
   parts.nativeTag.hidden=appearance!=='native'||message.kind!=='progress';
   setText(parts.text, message.text);
-  const meta = {task_summary:'任务摘要',plan_summary:'方案',progress:'进展转述',stage_summary:'阶段小结'}[message.kind]??'';
-  setText(parts.meta, message.summarySource ? meta+' · '+message.summarySource : meta);
+  parts.text.title=message.fullRecap??'';
+  const meta = {task_summary:'任务',plan_summary:'方案',progress:'进展',stage_summary:'小结'}[message.kind]??'';
+  setText(parts.meta, meta);
+  const description=message.summarySource?'阶段小结 · '+message.summarySource:meta;
+  parts.meta.title=description;
+  parts.meta.setAttribute('aria-label',description);
+  article.setAttribute('aria-label',description);
   parts.meta.hidden = meta === '';
   const clock = chatClock(message.time);
   setText(parts.time, clock);
@@ -547,15 +650,6 @@ function openTurns(doc, sessionId) {
     sessions.set(sessionId,new Set());
   }
   return sessions.get(sessionId);
-}
-
-function compareSummaries(a, b) {
-  return (Number(a.turn) - Number(b.turn)) ||
-    (a.local && b.local && a.step === b.step ? Number(a.kind==='stage_summary') - Number(b.kind==='stage_summary') : 0) ||
-    ((a.sourceAt ?? a.time ?? 0) - (b.sourceAt ?? b.time ?? 0)) ||
-    ((Number(a.step) || 0) - (Number(b.step) || 0)) ||
-    ((a.blockIndex ?? 0) - (b.blockIndex ?? 0)) ||
-    ((a.sourceOffset ?? 0) - (b.sourceOffset ?? 0));
 }
 
 /**
@@ -746,7 +840,7 @@ export function mountProgressChat(container, { sessionId, maxMessages } = {}) {
     const sameTurn = projection?.running === next.running && projection?.turn === next.turn;
     const previous = projection?.messages ?? [];
     projection = mergeProgress(projection, next, { maxMessages });
-    const messages = projection.messages.sort(compareSummaries);
+    const messages = projection.messages.sort(chatSourceOrder);
     if (sameTurn && previous.length === messages.length && previous.every((message, i) => messages[i] === message)) return;
     const current = new Set(messages.flatMap(message => [message.id, message.groupKey]));
     if (next.running && next.turn != null) expandedGroups.delete('turn:' + next.turn);

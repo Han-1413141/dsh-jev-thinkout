@@ -187,14 +187,19 @@ body[data-ds-dark-theme] :is(.jev,.jev-chat-thread){
 .jev-history-item{color:var(--jev-muted);font-size:13px;line-height:1.65}
 .jev-history-close,.jev-settings-close{height:28px;width:28px;border-radius:8px;color:var(--jev-muted)}
 .jev-history-close:hover,.jev-settings-close:hover{background:var(--jev-wash)}
-.jev-chat-message[data-jev-summary-appearance=tagged]{
-  display:block;margin:4px 0 8px;padding:8px 14px;
-  background:var(--jev-wash);border-left:2px solid #8ea3fb;border-radius:0 10px 10px 0;color:var(--jev-fg)
+/* Use DSH typography and the same baseline as the answer. */
+.jev-chat-thread .jev-chat-message .jev-chat-avatar,
+.jev-chat-message[data-jev-summary-appearance=tagged] .jev-chat-label{display:none}
+.jev-chat-thread .jev-chat-message[data-jev-summary-appearance=tagged]:not([data-jev-kind=progress]){
+  display:block;margin:2px 0 5px;padding:0;border:0;background:none;color:var(--dsw-alias-label-primary,var(--jev-fg));
+  font-family:inherit;font-size:var(--dsh-content-font-size,14px);line-height:calc(24px + var(--dsh-content-font-delta,0px))
 }
-.jev-chat-message[data-jev-summary-appearance=tagged] .jev-chat-avatar{display:none}
-.jev-chat-message[data-jev-summary-appearance=tagged] .jev-chat-head{margin:0 0 3px;flex-direction:row;align-items:center;justify-content:start}
-.jev-chat-message[data-jev-summary-appearance=tagged] :is(.jev-chat-meta,.jev-chat-label){color:var(--jev-accent);font-size:12px;font-weight:600;opacity:1}
-.jev-chat-message[data-jev-summary-appearance=tagged] .jev-chat-text{line-height:1.65}
+.jev-chat-thread .jev-chat-message[data-jev-summary-appearance=tagged]:not([data-jev-kind=progress]) :is(.jev-chat-main,.jev-chat-head,.jev-chat-body,.jev-chat-text){
+  display:inline;font:inherit;line-height:inherit;margin:0
+}
+.jev-chat-thread .jev-chat-message[data-jev-summary-appearance=tagged]:not([data-jev-kind=progress]) .jev-chat-meta{
+  margin-inline-end:.65em;color:var(--jev-muted);font-size:var(--dsh-content-font-size-secondary,13px);font-weight:500;white-space:nowrap
+}
 .jev-summary-disclosure{color:var(--jev-muted);font-size:12px;margin:4px 0 8px}
 .jev-settings-dialog{width:min(490px,calc(100vw - 28px));max-height: min(86dvh,760px);overscroll-behavior:contain}
 .jev-settings-dialog>header{padding:20px 22px 15px;align-items:center}
@@ -269,16 +274,16 @@ body[data-ds-dark-theme] :is(.jev,.jev-chat-thread){
 /* Live updates stay legible in the transcript. One quiet line remains on completion. */
 .jev-chat-thread .jev-chat-list{gap:4px}
 .jev-chat-thread .jev-summary-disclosure{margin:0;min-height:30px;color:var(--jev-muted);font-size:13px}
-.jev-chat-thread .jev-summary-disclosure[aria-expanded=true]{color:var(--jev-accent);margin-bottom:6px}
+.jev-chat-thread .jev-summary-disclosure[aria-expanded=true]{color:var(--jev-muted);margin-bottom:4px}
 .jev-chat-thread .jev-chat-message[data-jev-kind=progress]{
   padding:3px 0;margin:0;display:flex;background:none;border:0;align-items:baseline;gap:7px;
   color:var(--jev-muted);font-size:var(--dsh-content-font-size-secondary,13px);line-height:1.65
 }
 .jev-chat-thread .jev-chat-message[data-jev-kind=progress] .jev-chat-head{order:0;flex:none;align-self:baseline;margin:0}
 .jev-chat-thread .jev-chat-message[data-jev-kind=progress] .jev-chat-label{display:none}
-.jev-chat-thread .jev-chat-message[data-jev-kind=progress] .jev-chat-meta{font-size:12px;color:var(--jev-accent)}
+.jev-chat-thread .jev-chat-message[data-jev-kind=progress] .jev-chat-meta{font-size:var(--dsh-content-font-size-secondary,13px);color:var(--jev-muted);font-weight:500}
 .jev-chat-thread .jev-chat-message[data-jev-kind=progress][data-jev-animate=true]{color:var(--jev-fg)}
 .jev-chat-thread .jev-chat-message[data-jev-kind=progress]+.jev-chat-message[data-jev-kind=progress] .jev-chat-meta{display:none}
-.jev-chat-thread .jev-chat-message[data-jev-kind=progress]+.jev-chat-message[data-jev-kind=progress] .jev-chat-head{width:48px;justify-content:flex-end}
+.jev-chat-thread .jev-chat-message[data-jev-kind=progress]+.jev-chat-message[data-jev-kind=progress] .jev-chat-head{width:2em;font-size:inherit;justify-content:flex-end}
 .jev-chat-thread .jev-chat-message[data-jev-kind=progress]+.jev-chat-message[data-jev-kind=progress] .jev-chat-head::before{content:'•';padding-right:4px;color:var(--jev-muted)}
 .jev-settings-dialog .jev-strictness-label[hidden],.jev-settings-dialog .jev-thresholds[hidden]{display:none}
