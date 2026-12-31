@@ -12,7 +12,7 @@
 
 服务在收到首个符合条件的片段时才会连接。遇到服务错误，本会话会自动切回本机。若不想继续外发，点输入框上方的调节图标，选择「进度来源 → 停止本会话联网」。
 
-如果安装源找不到包，可从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/tag/v0.7.4) 下载 `.tgz`，把文件在 DSH 所在电脑上的完整路径粘贴到「包名或地址」。远程 Web 用户建议使用包名。若装过旧名的包，请先停用旧包，避免同时加载。使用源码链接的开发者请直接更新原链接目录，避免覆盖本地修改。
+如果安装源找不到包，可从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/tag/v0.7.5) 下载 `.tgz`，把文件在 DSH 所在电脑上的完整路径粘贴到「包名或地址」。远程 Web 用户建议使用包名。若装过旧名的包，请先停用旧包，避免同时加载。使用源码链接的开发者请直接更新原链接目录，避免覆盖本地修改。
 
 仅要求验证方案时，插件会把明确的计划标成“正在规划验证步骤”等提示。模型的转述仍可能出错。请以实际测试记录为准。
 
@@ -21,13 +21,13 @@
 只有使用桌面版命令行时，才需要先启动过一次 DSH 以初始化配置，并在运行命令前完全退出桌面应用。Web 用户将 `desktop` 换成 `web`。
 
 ```powershell
-dsh plugin --profile desktop add dsh-jev-thinkout@0.7.4
+dsh plugin --profile desktop add dsh-jev-thinkout@0.7.5
 ```
 
-也可以下载维护版 `dsh-jev-thinkout-0.7.4.tgz`，保留安装包。在同一目录用目标 DeepSeek Harness 的 CLI 安装。
+也可以下载维护版 `dsh-jev-thinkout-0.7.5.tgz`，保留安装包。在同一目录用目标 DeepSeek Harness 的 CLI 安装。
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.4.tgz
+dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.5.tgz
 ```
 
 如果 PATH 指向旧版 CLI，Windows 可改用桌面安装目录中的 `resources/runtime/cli/bin/dsh.cmd`。使用 Web 版时把 `desktop` 换成 `web`。安装后重启对应宿主。正式的 npm 版本和本地维护版可能不同。
@@ -107,7 +107,7 @@ OpenCode 默认尝试匿名调用。需要配置凭据时，打开「连接与�
 | 现象 | 处理 |
 | --- | --- |
 | 找不到入口 | 检查安装使用的 profile 与正在运行的 DSH 是否一致，重启对应宿主 |
-| 一直等待任务 | 用官方 Flash 或 Pro 发送一条启用思考的新消息。之前的历史不重新分析 |
+| 发出任务后没有进展 | 用官方 Flash 或 Pro 发送一条启用思考的新消息。之前的历史不重新分析 |
 | 只有简短阶段提示 | 查看「进度来源」是否已切回本机。短任务也可能没有足够内容供转述 |
 | 无法启用原生翻译 | 检查 DSH 翻译服务。其余模式可独立使用 |
 | 筛选或转述失败，自动切回本机 | 在进度来源查看原因。检查地区、配额和 Token 权限，确认后手动重新开启 |

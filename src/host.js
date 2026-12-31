@@ -14,7 +14,7 @@ import { createCostIntegration } from './cost-integration.js';
 import { createKeyManager } from './key-manager.js';
 
 export const name = 'dsh-jev-thinkout';
-export const version = '0.7.4';
+export const version = '0.7.5';
 export const inject = ['llm'];
 
 export async function apply(ctx, config = {}) {

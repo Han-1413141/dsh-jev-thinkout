@@ -23,6 +23,18 @@ export function progressHistory(state) {
   return [...entries.values()].sort((a,b)=>(a.sourceAt??a.at??0)-(b.sourceAt??b.at??0)).slice(-40);
 }
 
+// Keep service details in settings. An idle bar only needs the JeV history control.
+export function progressBarLabel(state, mode, routeNote) {
+  if (routeNote) return routeNote;
+  if (mode === 'local' && state.decisionFallback) {
+    return '本轮已退回本机 · ' + (state.message || '重新选择服务可联网');
+  }
+  if (state.issue) return state.issue;
+  if (state.running) return state.message || '正在分析任务';
+  if (state.turn == null) return '';
+  return state.busy ? '本轮已结束，正在整理进度' : '本轮已结束';
+}
+
 const decisionNames = {clef:'Cloudflare Clef Flash', opencode:'OpenCode Jev 1.13 Free'};
 
 /** Treat a missing capability as unavailable when a new client meets an older host. */
@@ -169,10 +181,19 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
   };
   showPane(page ? 'usage' : 'mode');
   const history = q('.jev-history'), historyButton = q('.jev-status-toggle');
+  const barLabel = q('.jev-current');
+  function updateHistoryLabel() {
+    const action = history.hidden ? '展开进度历史' : '收起进度历史';
+    historyButton.setAttribute('aria-label', barLabel.textContent ? action+'，'+barLabel.textContent : action);
+  }
+  function showBarLabel(label) {
+    if (barLabel.textContent !== label) barLabel.textContent = label;
+    updateHistoryLabel();
+  }
   const toggleHistory = (close=!history.hidden) => {
     history.hidden = close;
     historyButton.setAttribute('aria-expanded',String(!close));
-    historyButton.setAttribute('aria-label', (close?'展开':'收起')+'进度历史，'+q('.jev-current').textContent);
+    updateHistoryLabel();
     if (!close) {
       q('.jev-history-close').focus();
       const list = q('.jev-history-list');
@@ -369,7 +390,8 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     if(holder.dataset.appearance!==selectedAppearance) {
       holder.dataset.appearance=selectedAppearance;holder.innerHTML=progressIcon(selectedAppearance);
     }
-    holder.hidden=selectedAppearance==='none';q('.jev-status-native').hidden=selectedAppearance!=='native';
+    holder.hidden=selectedAppearance==='none';
+    q('.jev-status-native').hidden=selectedAppearance!=='native'||!current?.running;
   };
   q('.jev-appearance').disabled=!setAppearance;
   q('.jev-appearance').onchange=async()=>{
@@ -628,20 +650,9 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
       unsupported_model:'仅支持 DeepSeek 官方 Flash 和 Pro 会话',
       sessions_busy:'活跃会话较多，请稍后再试',
     }[data?.enabled===false?'disabled':data?.observation];
-    const ended = !current.running && current.turn != null;
-    const fallbackLabel = selectedMode === 'local' && current.decisionFallback
-      ? '本轮已退回本机 · ' + (current.message || '重新选择服务可联网') : '';
-    const label = routeNote || fallbackLabel || current.issue ||
-      (ended ? (current.busy?'本轮已结束，正在整理进度':'本轮已结束') :
-        current.running ? current.message || '正在分析任务' :
-          selectedMode === 'opencode' ? '限时免费筛选 · Flash 付费转述' :
-          selectedMode === 'local' ? '本机识别 · 等待任务' : selectedMode === 'flash' ? 'Flash 转述 · 等待任务' : '联网筛选 · 等待任务');
-    if(q('.jev-current').textContent!==label)q('.jev-current').textContent=label;
-    historyButton.setAttribute('aria-label',(history.hidden?'展开':'收起')+'进度历史，'+label);
+    showBarLabel(progressBarLabel(current, selectedMode, routeNote));
     q('.jev-bar').dataset.jevAnimate=String(current.running===true && !routeNote);
     q('.jev-bar').dataset.network=String(selectedMode!=='local');
-    const serviceLabel={local:'JeV',flash:'JeV · Flash',opencode:current.running || ended ? 'JeV · OpenCode':'Jev',clef:'JeV · Clef'};
-    q('.jev-brand').textContent=serviceLabel[selectedMode] || 'JeV · 联网';
     renderHistory();renderUsage();
     q('.jev-subtitle').textContent=progressHistory(current).length ? '选择阶段或工作项查看记录' : '任务开始后在这里查看记录';
     const live=q('.jev-live'),liveIcon=current.running&&!current.issue?'dot':'circle';
@@ -659,7 +670,7 @@ export function mountProgress(container, { load, onSnapshot, setMode, setAppeara
     running=true;
     const version=requestVersion;
     try{const result=await load();if(!disposed&&version===requestVersion&&!modeSaving&&!appearanceSaving&&!displaySaving&&!summaryAppearanceSaving&&!policySaving&&!keyBusy&&!directionSaving)render(result);}
-    catch{if(!disposed&&version===requestVersion)q('.jev-current').textContent='正在重新连接进度服务';}
+    catch{if(!disposed&&version===requestVersion)showBarLabel('正在重新连接进度服务');}
     finally{running=false;if(!disposed&&!container.ownerDocument.hidden)timer=setTimeout(poll,page?5000:current?.running||current?.busy?850:3000);}
   }
   function visibilityChanged(){

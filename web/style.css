@@ -179,6 +179,8 @@ body[data-ds-dark-theme] :is(.jev,.jev-chat-thread){
 .jev .jev-status-toggle:hover,.jev .jev-status-icon,.jev-brand,.jev-chat-label{color:var(--jev-accent)}
 .jev-brand{font-size:12px;font-weight:600;flex:none;white-space:nowrap}
 .jev-history-count{font-size:11px;background:var(--jev-bg);color:var(--jev-muted);padding:0 5px;border-radius:6px;opacity:1}
+/* Keep the live region mounted before the first progress update. */
+.jev-current:empty{position:absolute}
 .jev-history-count:empty{display:none}
 .jev-history-chevron{opacity:.75}
 .jev .jev-bar :is(.jev-open,.jev-settings-open){color:var(--jev-muted)!important;font-size:12px!important;min-height:28px;padding:4px 7px}

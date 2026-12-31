@@ -26,10 +26,10 @@ npm run build
 npm pack --pack-destination .
 ```
 
-用桌面版 CLI 安装前，先启动一次 DSH 以初始化配置，再完全退出应用。按[使用指南](user-guide.md)安装生成的 `dsh-jev-thinkout-0.7.4.tgz`。
+用桌面版 CLI 安装前，先启动一次 DSH 以初始化配置，再完全退出应用。按[使用指南](user-guide.md)安装生成的 `dsh-jev-thinkout-0.7.5.tgz`。
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.4.tgz
+dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.5.tgz
 ```
 
 开发时可使用独立的 DSH profile，避免与日常配置混在一起。宿主读取 `cordis.patch.yml` 自动加载插件。只有旧版 System Duo + 原生翻译模式需要 DSH 原生翻译插件。
