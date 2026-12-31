@@ -24,13 +24,16 @@ const allowedImages=new Set(['docs/images/jev-thinkout-progress.png','docs/image
 const pngSignature=Buffer.from([137,80,78,71,13,10,26,10]);
 const allowedScripts=new Set(['scripts/build-client.mjs','scripts/release-check.mjs','scripts/compare-decisions.mjs']);
 const problems=[];
+const posterPath='docs/images/thinkout-replay.webp';
+if(!files.includes(posterPath))problems.push(posterPath+': missing README poster');
 for(const file of files){
   if(/(?:^|\/)(?:\.local|node_modules|pelican-[^/]+)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|\.(?:xml|pem|key|pfx|p12|tgz)$/i.test(file))problems.push(file+': private/generated path');
-  if(file==='docs/images/thinkout-replay.webp'){
-    const preview=fs.readFileSync(file);
-    if(preview.length<30||preview.toString('latin1',0,4)!=='RIFF'||preview.readUInt32LE(4)!==preview.length-8
-        ||preview.toString('latin1',8,16)!=='WEBPVP8X'||!(preview[20]&2)
-        ||!preview.includes('ANIM')||!preview.includes('ANMF'))problems.push(file+': invalid animated WebP');
+  if(file===posterPath){
+    // Keep the README poster still. The click-through replay lives at the v0.7.4 tag.
+    const poster=fs.readFileSync(file);
+    if(poster.length<30||poster.toString('latin1',0,4)!=='RIFF'||poster.readUInt32LE(4)!==poster.length-8
+        ||!['WEBPVP8 ','WEBPVP8L'].includes(poster.toString('latin1',8,16)))
+      problems.push(file+': expected a single-frame VP8 or VP8L WebP poster');
     continue;
   }
   if(file.startsWith('docs/')&&!allowedDocs.has(file)&&!allowedImages.has(file))problems.push(file+': development material');
