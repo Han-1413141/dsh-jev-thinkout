@@ -41,7 +41,7 @@ JeV Thinkout 是 DeepSeek Harness（DSH）的插件，支持官方 Flash 和 Pro
 1. 在 DSH 侧栏打开 **插件 → 添加插件**，在「包名或地址」粘贴下面的包名并安装。
 
    ```text
-   dsh-jev-thinkout
+   dsh-jev-thinkout@0.8.0
    ```
 
 2. 在「已安装」里打开 **启用插件**。如果 DSH 提示重启，按提示操作。
@@ -49,7 +49,9 @@ JeV Thinkout 是 DeepSeek Harness（DSH）的插件，支持官方 Flash 和 Pro
 
 ![首次使用时，输入框上方可以选择接入国内 Jev 或沿用 OpenCode](docs/images/jev-welcome.png)
 
-**从旧版升级**可用 `dsh-jev-thinkout@0.8.0` 指定版本。新会话的默认来源不会覆盖已有会话。要更换原来使用 OpenCode 的会话，请在该会话中切换。
+**从旧版升级**也用上面的完整包名。新版刚发布时，部分 DSH 环境只填包名会装到较早的版本。安装后在「已安装」中确认版本为 **0.8.0**。
+
+更改新会话的默认来源不会覆盖已有会话。原来用 OpenCode 的会话需要在该会话中切换。
 
 安装源找不到包时，可将 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/latest) 中的 `.tgz` 下载到运行 DSH 的电脑，把文件完整路径填到「包名或地址」。[命令行安装与升级](docs/user-guide.md#命令行安装与试用)
 

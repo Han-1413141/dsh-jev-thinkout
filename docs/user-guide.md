@@ -6,7 +6,7 @@
 
 插件会把过滤后的候选片段交给 OpenCode 及其上游，把选中的片段、任务类别和近期小结交给 DeepSeek。过滤无法去掉全部敏感信息。处理机密任务前，请先停用插件或在发送消息前停止本会话联网。
 
-1. 在 DSH 侧栏打开「插件 → 添加插件」，在「包名或地址」粘贴 `dsh-jev-thinkout` 并安装。
+1. 在 DSH 侧栏打开「插件 → 添加插件」，在「包名或地址」粘贴 `dsh-jev-thinkout@0.8.0` 并安装。升级也可用这个完整包名。
 2. 在「已安装」中选中插件，打开「启用插件」。图形界面安装前无需退出，若 DSH 提示重启，按提示操作。
 3. 新建官方 Flash 或 Pro 会话。首次使用时，点「接入国内 Jev」并按[下方说明](#国内-jev-接入)完成验证和启用，或点「沿用 OpenCode」。确认来源后，开启思考并发送任务。输入框上方会显示 JeV 进度，聊天里会陆续出现关键进展和阶段小结。
 
@@ -40,10 +40,10 @@
 只有使用桌面版命令行时，才需要先启动过一次 DSH 以初始化配置，并在运行命令前完全退出桌面应用。Web 用户将 `desktop` 换成 `web`。
 
 ```powershell
-dsh plugin --profile desktop add dsh-jev-thinkout
+dsh plugin --profile desktop add dsh-jev-thinkout@0.8.0
 ```
 
-升级时可以在包名后加 `@0.8.0` 指定本版。若从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/latest) 下载了 `dsh-jev-thinkout-0.8.0.tgz`，可在文件所在目录执行以下命令。
+新版刚发布时，部分环境会优先安装较早的版本。保留包名后的 `@0.8.0` 可明确指定本版。若从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/latest) 下载了 `dsh-jev-thinkout-0.8.0.tgz`，可在文件所在目录执行以下命令。
 
 ```powershell
 dsh plugin --profile desktop add ./dsh-jev-thinkout-0.8.0.tgz
@@ -133,6 +133,7 @@ dsh plugin --profile desktop add ./dsh-jev-thinkout-0.8.0.tgz
 
 | 现象 | 处理 |
 | --- | --- |
+| 安装后仍是旧版 | 在「添加插件」填入 `dsh-jev-thinkout@0.8.0` 并安装。如果安装源还没有同步，改用本版 `.tgz` 文件 |
 | 找不到入口 | 检查安装使用的 profile 与正在运行的 DSH 是否一致，重启对应宿主 |
 | 发出任务后没有进展 | 用官方 Flash 或 Pro 发送一条启用思考的新消息。之前的历史不重新分析 |
 | OpenCode 提示地区不可用 | 点「更换 Jev」，选择腾讯云或七牛云。验证后还要点「启用 Jev 筛选和付费转述」 |
