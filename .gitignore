@@ -22,6 +22,8 @@ coverage/
 !/docs/images/thinkout-open.png
 !/docs/images/thinkout-end.png
 !/docs/images/thinkout-replay.webp
+!/docs/images/jev-welcome.png
+!/docs/images/jev-gateways.png
 /scripts/*
 !/scripts/build-client.mjs
 !/scripts/release-check.mjs
