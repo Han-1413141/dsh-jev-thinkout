@@ -158,7 +158,7 @@ function chatDetailRows(rows,state) {
   // Preserve different objects of the same activity. Detailed view can
   // also display earlier distinct rewrites of that same object.
   for(const node of [...state.graph.nodes].reverse()) {
-    const oldRewrite=node?.rewritten==null && !!node?.summary && ['flash','clef','opencode'].includes(node?.summaryMode);
+    const oldRewrite=node?.rewritten==null && !!node?.summary && ['flash','clef','opencode','edgeone','qiniu'].includes(node?.summaryMode);
     if(!node?.local || !(node.rewritten===true || oldRewrite) || node.cancelled || !present.has(chatNodeTurn(node)))continue;
     for (const [kind,text] of [['progress',node.text],['stage_summary',node.summary]]) {
       if (typeof text!=='string'||!text.trim())continue;

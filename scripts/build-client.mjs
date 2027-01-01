@@ -28,8 +28,8 @@ return {inject:["connection","slots"],apply(ctx){
   if(!result.ok)throw Error(result.error?.code||"jev_state_unavailable");
   return result.value;
  };
- const setMode=sessionId=>async mode=>{
-  const result=await connection.rpc.call("/api","jev-progress/mode",{sessionId,mode});
+ const setMode=sessionId=>async (mode,makeDefault=false)=>{
+  const result=await connection.rpc.call("/api","jev-progress/mode",{sessionId,mode,makeDefault});
   if(!result.ok)throw Error(result.error?.code||"jev_mode_unavailable");
   return result.value;
  };
@@ -56,9 +56,16 @@ return {inject:["connection","slots"],apply(ctx){
   const result=await connection.rpc.call('/api','jev-progress/flow-direction',{sessionId,direction});
   if(!result.ok)throw Error(result.error?.code||'jev_flow_direction_unavailable');return result.value;
  };
- const providerKey=sessionId=>async ({provider,accountId,key})=>{
-  const result=await connection.rpc.call('/api','jev-progress/provider-key',{sessionId,provider,accountId,key});
+ const providerKey=sessionId=>async ({provider,accountId,key,verify=false})=>{
+  const result=await connection.rpc.call('/api','jev-progress/provider-key',{sessionId,provider,accountId,key,verify});
   if(!result.ok)throw Error(result.error?.code||'provider_key_failed');
+  if(result.value?.probeError)throw Error(result.value.probeError);
+  return result.value;
+ };
+ const providerCheck=sessionId=>async provider=>{
+  const result=await connection.rpc.call('/api','jev-progress/provider-check',{sessionId,provider});
+  if(!result.ok)throw Error(result.error?.code||'provider_check_failed');
+  if(result.value?.probeError)throw Error(result.value.probeError);
   return result.value;
  };
  const importKey=sessionId=>async key=>{
@@ -75,7 +82,7 @@ return {inject:["connection","slots"],apply(ctx){
    if(!matches||!ref.current)return;
    const sessionId='__jev_plugin__';
    const load=async()=>{const r=await connection.rpc.call('/api','jev-progress/overview',{sessionId});if(!r.ok)throw Error('jev_overview_unavailable');return r.value;};
-   const ui=mountProgress(ref.current,{load,page:true,providerKey:providerKey(sessionId),importKey:importKey(sessionId),checkKey:checkKey(sessionId)});
+   const ui=mountProgress(ref.current,{load,page:true,providerKey:providerKey(sessionId),providerCheck:providerCheck(sessionId),importKey:importKey(sessionId),checkKey:checkKey(sessionId)});
    return ()=>ui.dispose();
   },[matches]);
   return matches?React.createElement('section',{ref,'aria-label':'JeV 插件用量与连接'}):null;
@@ -89,10 +96,15 @@ return {inject:["connection","slots"],apply(ctx){
    const chat=mountProgressChat(ref.current,{sessionId});
    const ui=mountProgress(ref.current,{
     load:state(sessionId),onSnapshot:chat.update,
+    dismissWelcome:async()=>{
+     const result=await connection.rpc.call('/api','jev-progress/dismiss-welcome',{sessionId});
+     if(!result.ok)throw Error('welcome_unavailable');
+     return result.value.saved;
+    },
     setMode:setMode(sessionId),setAppearance:setAppearance(sessionId),
     setSummaryAppearance:setSummaryAppearance(sessionId),setDisplay:setDisplay(sessionId),
     setOutputPolicy:setOutputPolicy(sessionId),setFlowDirection:setFlowDirection(sessionId),
-    providerKey:providerKey(sessionId),importKey:importKey(sessionId),checkKey:checkKey(sessionId)
+    providerKey:providerKey(sessionId),providerCheck:providerCheck(sessionId),importKey:importKey(sessionId),checkKey:checkKey(sessionId)
    });
    return ()=>{chat.dispose();ui.dispose();};
   },[props.sessionId]);

@@ -5,7 +5,7 @@ import { createDecisionRouter, isDecisionMode } from './decisions.js';
 import { JevClient } from './jev-client.js';
 import { ProgressPipeline, MODES, usesJeV } from './pipeline.js';
 import path from 'node:path';
-import { StateStore } from './state-store.js';
+import { isDefaultSource, StateStore } from './state-store.js';
 import { primeSessionContext, userGoal } from './session-context.js';
 import fs from 'node:fs';
 import { createNarrator } from './narrator.js';
@@ -14,8 +14,14 @@ import { createCostIntegration } from './cost-integration.js';
 import { createKeyManager } from './key-manager.js';
 
 export const name = 'dsh-jev-thinkout';
-export const version = '0.7.5';
+export const version = '0.8.0';
 export const inject = ['llm'];
+
+// DSH normalizes transport failures. Keep expected diagnostic outcomes
+// in the RPC value so the client can distinguish a region block from a bad key.
+const probeFailure = code => ({ok:true,value:{probeError:code}});
+const checkErrors = new Set(['region','http_401','http_402','http_403','http_429',
+  'invalid_response','timeout','network','missing_key','provider_busy','invalid_provider']);
 
 export async function apply(ctx, config = {}) {
   const sessions = new Map();
@@ -71,27 +77,42 @@ export async function apply(ctx, config = {}) {
   const narrator=canNarrate?createNarrator(ctx.llm,{
     getPricing,getBilling:billing.supported,onUsage:record=>recordUsage('jev-summary',record),
   }):null;
-  // Only the named free screener is automatic. Never infer another
-  // provider from a key, an old config or a cached session.
-  const summaryMode = canNarrate ? 'opencode' : 'local';
+  function modeError(mode) {
+    if (mode === 'opencode' && decisions.openCodeBlocked()) return 'region';
+    if (isDecisionMode(mode) && mode !== 'opencode' && !decisions.status()[mode]?.configured) return 'missing_key';
+    if (usesJeV(mode) && !client.apiKey) return 'missing_key';
+    if (mode === 'native' && !translator) return 'translator_unavailable';
+    if ((['light','flash'].includes(mode) || isDecisionMode(mode)) && !narrator) return 'narrator_unavailable';
+    return null;
+  }
   const appearance=['orbit','whale','native','none'].includes(config.appearance)?config.appearance:'whale';
   const summaryAppearance=config.summaryAppearance==='plain'?'plain':'tagged';
   const showStatusBar=config.showStatusBar!==false;
   const flowDirection=config.flowDirection==='vertical'?'vertical':'horizontal';
   const maxSessions = 32;
   const store = new StateStore(storageDirectory);
+  let defaultSource = store.readDefaultSource();
+  let showWelcome = store.showWelcome();
+  function dismissWelcome() {
+    if (!showWelcome) return true;
+    showWelcome=false;
+    return store.dismissWelcome();
+  }
+  // A missing key, unavailable Flash or a region block never authorizes a
+  // different provider. Keep the user's chosen source separate from the fallback.
+  const availableMode = mode => modeError(mode) ? 'local' : mode;
   if(config.runtimeStatusFile) {
     try {
       fs.writeFileSync(config.runtimeStatusFile,JSON.stringify({
-        version,pid:process.pid,uiRevision:config.uiRevision??null,presentation:'stage-summary-v3',taskSummary:true,naturalSummaries:!!narrator,summaryMode,appearance,summaryAppearance,flowDirection,
+        version,pid:process.pid,uiRevision:config.uiRevision??null,presentation:'stage-summary-v3',taskSummary:true,naturalSummaries:!!narrator,summaryMode:availableMode(defaultSource),appearance,summaryAppearance,flowDirection,
         startedAt:new Date().toISOString(),configured:!!client.apiKey,
       },null,2),{mode:0o600});
     } catch {}
   }
   const allowedWorkspace = config.workspace ? path.resolve(config.workspace).toLowerCase() : null;
   const unsavedStops=new Set();
-  const initialMode=(id,state)=>summaryMode==='opencode' && !unsavedStops.has(id) &&
-    store.allowsDefault(id,state) ? 'opencode' : 'local';
+  const initialMode=(id,state)=>unsavedStops.has(id) ? 'local'
+    : availableMode(store.sourceFor(id,state,defaultSource));
   function rememberStop(id,paused) {
     if(store.setPaused(id,paused))unsavedStops.delete(id);
     else unsavedStops.add(id);
@@ -101,6 +122,7 @@ export async function apply(ctx, config = {}) {
       if (sessions.size >= maxSessions) {
         const old = [...sessions].find(([,s])=>!s.running && !s.busy && !s.decisionPending && !s.refinements.size);
         if (!old) return null;
+        store.schedule(old[1].snapshot());
         old[1].dispose(); sessions.delete(old[0]); routes.delete(old[0]);
       }
       const saved=store.read(id);
@@ -136,7 +158,7 @@ export async function apply(ctx, config = {}) {
     // Only live events may prime an online session. Never replay its log.
     if (enabled && routes.get(id) !== 'listening' && ['turn/start','user/message','todo/write'].includes(event.type)) {
       if (event.type === 'user/message' && !userGoal(event)) return;
-      const pipeline = sessions.get(id) ?? (summaryMode==='opencode' && event.type==='user/message' ? get(id) : null);
+      const pipeline = sessions.get(id) ?? (canNarrate && event.type==='user/message' ? get(id) : null);
       if (!pipeline || pipeline.summaryMode === 'local') return;
       const prior = beforeHeader.get(pipeline);
       const events = prior?.contextId === pipeline.contextId ? prior.events : new Map();
@@ -196,7 +218,7 @@ export async function apply(ctx, config = {}) {
       return handle(envelope);
     }});
     // Keep fine-grained billing IDs, raw goals and timing samples on the host.
-    const visibleState = (id, state) => {
+    const visibleState = (id, state, summaryMode) => {
       if (!state) return null;
       const { taskGoal, ...view } = state;
       for (const name of ['lightUsage', 'jevUsage']) {
@@ -206,28 +228,31 @@ export async function apply(ctx, config = {}) {
         }
       }
       if (view.stats) view.stats = { narrated:view.stats.narrated };
-      return { ...view, summaryMode:currentMode(id,state),
+      return { ...view, summaryMode,
         running:sessions.has(id) && !!state.running, busy:sessions.has(id) && !!state.busy };
     };
-    const currentMode = (id,state) => sessions.get(id)?.summaryMode ?? initialMode(id,state);
-    const result=(id,state)=>({
+    const result=(id,state,summaryMode=sessions.get(id)?.summaryMode ?? initialMode(id,state))=>({
+      defaultSource,showWelcome,openCodeBlocked:decisions.openCodeBlocked(),
       version,enabled,stopNotSaved:unsavedStops.has(id),outputPolicy:state?.outputPolicy??normalizeOutputPolicy(config.outputPolicy),
       flashLimit:flashRequestLimit(state?.outputPolicy??config.outputPolicy),
-      decisionProviders:decisions.status(),translatorAvailable:!!translator,flashAvailable:!!narrator,configured:!!client.apiKey,connection:keys.status(),billingIntegration:billing.status(),summaryMode:currentMode(id,state),appearance:state?.appearance??appearance,summaryAppearance:state?.summaryAppearance??summaryAppearance,showStatusBar:state?.showStatusBar??showStatusBar,flowDirection:state?.flowDirection??flowDirection,
+      decisionProviders:decisions.status(),translatorAvailable:!!translator,flashAvailable:!!narrator,configured:!!client.apiKey,connection:keys.status(),billingIntegration:billing.status(),summaryMode,appearance:state?.appearance??appearance,summaryAppearance:state?.summaryAppearance??summaryAppearance,showStatusBar:state?.showStatusBar??showStatusBar,flowDirection:state?.flowDirection??flowDirection,
       observation:routes.get(id)||'not_observed',
-      state:visibleState(id,state),
+      state:visibleState(id,state,summaryMode),
     });
     let overviewUntil=0,overview;
     register('jev-progress/overview',async envelope=>{
       if(Date.now()>overviewUntil){
         const states=new Map(store.readAll().map(state=>[state.sessionId,state]));
         for(const [id,pipeline]of sessions)states.set(id,pipeline.snapshot());
-        overview={sessionId:envelope.payload.sessionId,title:'插件用量',summaryMode,appearance,summaryAppearance,showStatusBar:false,
+        overview={title:'插件用量',appearance,summaryAppearance,showStatusBar:false,
           decisionUsage:combinedDecisionUsage([...states.values()]),
           jevUsage:combineUsage([...states.values()].map(s=>s.jevUsage)),lightUsage:combineUsage([...states.values()].map(s=>s.lightUsage)),
           retainedSessions:states.size,graph:{nodes:[],relations:[],tasks:[]},messages:[]};overviewUntil=Date.now()+5000;
       }
-      return Response.json({type:'server-response',rpcId:envelope.rpcId,result:{ok:true,value:result(envelope.payload.sessionId,overview)}});
+      const id=envelope.payload.sessionId;
+      const mode=sessions.get(id)?.summaryMode ?? initialMode(id,store.read(id));
+      return Response.json({type:'server-response',rpcId:envelope.rpcId,
+        result:{ok:true,value:result(id,{...overview,sessionId:id},mode)}});
     });
     register('jev-progress/state',async envelope=>{
       const id=envelope.payload.sessionId;
@@ -238,20 +263,55 @@ export async function apply(ctx, config = {}) {
       return Response.json({type:'server-response',rpcId:envelope.rpcId,
         result:{ok:true,value:result(id,state)}});
     });
+    register('jev-progress/dismiss-welcome',async envelope=>{
+      // Acknowledging the guide never changes a mode or initiates a request.
+      const saved=dismissWelcome();
+      return Response.json({type:'server-response',rpcId:envelope.rpcId,result:{ok:true,value:{saved}}});
+    });
     register('jev-progress/provider-key',async envelope=>{
-      const {sessionId:id,provider,accountId,key}=envelope.payload;
+      const {sessionId:id,provider,accountId,key,verify}=envelope.payload;
       let answer;
       try {
         if(!isDecisionMode(provider)) throw Object.assign(Error(),{code:'invalid_provider'});
         // A key has process-wide scope. Don't transfer the user's existing
         // consent to another account without first stopping that mode.
-        if ([...sessions.values()].some(p=>p.summaryMode===provider)) throw Object.assign(Error(),{code:'provider_busy'});
+        const busy=()=>[...sessions.values()].some(p=>p.summaryMode===provider);
+        if (busy()) throw Object.assign(Error(),{code:'provider_busy'});
+        if ((provider==='edgeone' || provider==='qiniu') && verify!==true) {
+          throw Object.assign(Error(),{code:'verification_required'});
+        }
+        if (verify===true) {
+          // Test a new gateway key in isolation. Do not replace a working
+          // credential (or implicitly enable this chat) on failed checks.
+          if (!get(id)) throw Object.assign(Error(),{code:'provider_busy'});
+          await decisions.verifyKey(provider,{accountId,key});
+          if (busy()) throw Object.assign(Error(),{code:'provider_busy'});
+        }
         decisions.add(provider,{accountId,key});
         answer={ok:true,value:result(id,sessions.get(id)?.snapshot()??store.read(id))};
       } catch (error) {
-        const code=['invalid_provider','invalid_account_id','invalid_provider_key','provider_busy'].includes(error.code)
+        const code=checkErrors.has(error?.code) || ['invalid_account_id','invalid_provider_key','verification_required'].includes(error?.code)
           ? error.code : 'provider_key_failed';
-        answer={ok:false,error:{code}};
+        answer=verify===true ? probeFailure(code) : {ok:false,error:{code}};
+      }
+      return Response.json({type:'server-response',rpcId:envelope.rpcId,result:answer});
+    });
+    register('jev-progress/provider-check',async envelope=>{
+      const {sessionId:id,provider}=envelope.payload;
+      let answer;
+      try {
+        if(!isDecisionMode(provider))throw Object.assign(Error(),{code:'invalid_provider'});
+        // Only the router supplies the check text. Never pass the payload,
+        // a session identifier, an observation or a saved goal to the provider.
+        // A successful retry lifts the process-wide block. Bind this chat
+        // to its current offline mode first, even if it has no messages yet.
+        if (provider==='opencode' && decisions.openCodeBlocked() && !get(id)) {
+          throw Object.assign(Error(),{code:'provider_busy'});
+        }
+        await decisions.check(provider);
+        answer={ok:true,value:result(id,sessions.get(id)?.snapshot()??store.read(id))};
+      } catch(error) {
+        answer=probeFailure(checkErrors.has(error?.code) ? error.code : 'provider_check_failed');
       }
       return Response.json({type:'server-response',rpcId:envelope.rpcId,result:answer});
     });
@@ -275,23 +335,27 @@ export async function apply(ctx, config = {}) {
       return Response.json({type:'server-response',rpcId:envelope.rpcId,result:{ok:true,value:result(id,pipeline.snapshot())}});
     });
     register('jev-progress/mode',async envelope=>{
-      const {sessionId:id,mode}=envelope.payload;
-      if(!MODES.includes(mode))return new Response('Invalid summary mode',{status:400});
+      const {sessionId:id,mode,makeDefault=false}=envelope.payload;
+      if(!MODES.includes(mode) || typeof makeDefault!=='boolean' || (makeDefault && !isDefaultSource(mode)))
+        return new Response('Invalid summary mode',{status:400});
       const pipeline=get(id);
       if(!pipeline)return Response.json({type:'server-response',rpcId:envelope.rpcId,
         result:{ok:false,error:{code:'jev_sessions_busy'}}});
-      const error = mode === 'clef' && !decisions.status().clef.configured ? 'missing_key'
-        : usesJeV(mode) && !client.apiKey ? 'missing_key'
-        : mode === 'native' && !translator ? 'translator_unavailable'
-        : (['light','flash'].includes(mode) || isDecisionMode(mode)) && !narrator ? 'narrator_unavailable' : null;
+      const error = modeError(mode);
       if (error) return Response.json({type:'server-response',rpcId:envelope.rpcId,
         result:{ok:false,error:{code:error}}});
+      const saved = !makeDefault || store.setDefaultSource(mode);
+      if (makeDefault && saved) defaultSource = mode;
+      // A stop takes effect even if the separate default cannot be written.
+      if (!saved && mode!=='local') return Response.json({type:'server-response',rpcId:envelope.rpcId,
+        result:{ok:false,error:{code:'default_save_failed'}}});
       if (pipeline.summaryMode !== mode) beforeHeader.delete(pipeline);
       pipeline.setSummaryMode(mode);
+      dismissWelcome();
       rememberStop(id,mode!=='opencode');
       store.schedule(pipeline.snapshot());store.flush();
       return Response.json({type:'server-response',rpcId:envelope.rpcId,
-        result:{ok:true,value:result(id,pipeline.snapshot())}});
+        result:saved ? {ok:true,value:result(id,pipeline.snapshot())} : {ok:false,error:{code:'default_save_failed'}}});
     });
     register('jev-progress/appearance',async envelope=>{
       const {sessionId:id,appearance}=envelope.payload;

@@ -25,7 +25,7 @@ test('verification planning is recognized without changing genuine runs or unrel
     {status:verificationLabel,summary:'一共扣款 98 元。尚未运行压测。'});
 });
 
-for(const summaryMode of ['local','flash','opencode','clef']) {
+for(const summaryMode of ['local','flash','opencode','clef','edgeone','qiniu']) {
   test(summaryMode+' keeps proposed replay tests out of active and completed claims',async t=>{
     const requests=[];
     const p=new ProgressPipeline({sessionId:'s',summaryMode,
@@ -85,7 +85,7 @@ test('a test case is not necessarily a plan and acceptance criteria are not a re
     {status:verificationLabel,summary:''});
 });
 
-for (const summaryMode of ['opencode','clef']) {
+for (const summaryMode of ['opencode','clef','edgeone','qiniu']) {
   test(summaryMode+' falls back to the same local plan without persisting the source',async t=>{
     let calls=0;
     const p=new ProgressPipeline({sessionId:'s',summaryMode,

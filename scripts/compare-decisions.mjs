@@ -5,15 +5,17 @@ import {createDecisionRouter,isDecisionMode} from '../src/decisions.js';
 
 const [mode,fixture,optIn]=process.argv.slice(2);
 if(!isDecisionMode(mode) || !['cases','holdout'].includes(fixture) || optIn!=='--live') {
-  console.error('Usage: node scripts/compare-decisions.mjs <clef|opencode> <cases|holdout> --live');
+  console.error('Usage: node scripts/compare-decisions.mjs <clef|opencode|edgeone|qiniu> <cases|holdout> --live');
   console.error('Sends up to 36 samples to one provider. Provider charges or limits may apply.');
   process.exit(2);
 }
 const cases=JSON.parse(readFileSync(new URL('../test/fixtures/decision-'+fixture+'.json',import.meta.url)));
 if(cases.length!==12)throw Error('Unexpected fixture size');
 const router=createDecisionRouter();
-if(mode==='clef' && !router.status().clef.configured) {
-  console.error('Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment.');
+if(mode!=='opencode' && !router.status()[mode].configured) {
+  const required={clef:'CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN',
+    edgeone:'JEV_EDGEONE_API_KEY',qiniu:'JEV_QINIU_API_KEY'};
+  console.error('Set '+required[mode]+' in the environment.');
   process.exit(2);
 }
 let failures=0;

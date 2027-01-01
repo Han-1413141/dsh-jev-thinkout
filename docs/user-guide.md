@@ -2,32 +2,49 @@
 
 ## 首次接入
 
-**启用插件后，新会话默认使用 OpenCode Jev 1.13 Free 筛选和 DeepSeek Flash 转述。** Jev 筛选限时免费，无需另填 Key。Flash 转述按当前 DeepSeek 渠道另行计费，即使主对话使用 Pro 也是如此。
+**初次安装时，新会话默认使用 OpenCode Jev 1.13 Free 筛选和 DeepSeek Flash 转述。** Jev 筛选限时免费，无需另填 Key。Flash 转述按当前 DeepSeek 渠道另行计费，即使主对话使用 Pro 也是如此。
 
 插件会把过滤后的候选片段交给 OpenCode 及其上游，把选中的片段、任务类别和近期小结交给 DeepSeek。过滤无法去掉全部敏感信息。处理机密任务前，请先停用插件或在发送消息前停止本会话联网。
 
 1. 在 DSH 侧栏打开「插件 → 添加插件」，在「包名或地址」粘贴 `dsh-jev-thinkout` 并安装。
 2. 在「已安装」中选中插件，打开「启用插件」。图形界面安装前无需退出，若 DSH 提示重启，按提示操作。
-3. 新建官方 Flash 或 Pro 会话，开启思考，直接发送任务。输入框上方会显示 JeV 进度，聊天里会陆续出现关键进展和阶段小结。
+3. 新建官方 Flash 或 Pro 会话。首次使用时，点「接入国内 Jev」或「沿用 OpenCode」。开启思考，发送任务。输入框上方会显示 JeV 进度，聊天里会陆续出现关键进展和阶段小结。
 
 服务在收到首个符合条件的片段时才会连接。遇到服务错误，本会话会自动切回本机。若不想继续外发，点输入框上方的调节图标，选择「进度来源 → 停止本会话联网」。
 
-如果安装源找不到包，可从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/tag/v0.7.5) 下载 `.tgz`，把文件在 DSH 所在电脑上的完整路径粘贴到「包名或地址」。远程 Web 用户建议使用包名。若装过旧名的包，请先停用旧包，避免同时加载。使用源码链接的开发者请直接更新原链接目录，避免覆盖本地修改。
+如果安装源找不到包，可从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/latest) 下载 `.tgz`，把文件在 DSH 所在电脑上的完整路径粘贴到「包名或地址」。远程 Web 用户建议使用包名。若装过旧名的包，请先停用旧包，避免同时加载。使用源码链接的开发者请直接更新原链接目录，避免覆盖本地修改。
 
 仅要求验证方案时，插件会把明确的计划标成“正在规划验证步骤”等提示。模型的转述仍可能出错。请以实际测试记录为准。
+
+## 国内 Jev 接入
+
+打开新会话，点输入框上方的 **接入国内 Jev**。收起引导后，可随时从 **进度设置 → 进度来源** 进入。遇到 OpenCode 地区限制时，直接点 **更换 Jev**。
+
+| 选择 | 从哪里拿 Key | 费用和条件 |
+| --- | --- | --- |
+| [腾讯云 EdgeOne Makers](https://cloud.tencent.com/document/product/1552/138731) · `@makers/jev` | [Makers 控制台](https://console.cloud.tencent.com/edgeone/makers?subTab=apikey&tab=models) 的 Models → API Key。不要填腾讯云 SecretKey | [免费版额度](https://edgeone.ai/zh/document/211893332490612736)为内置模型合计每月 50 万 token，与工作空间共享，实际余额以控制台为准。[仅供技术验证，勿用于生产](https://cloud.tencent.com/document/product/1552/132760) |
+| [七牛云 Modelink](https://docs.modelink.ai/models-capabilities/model-jev) · `jev-1.14` | [AI 大模型推理控制台](https://portal.qiniu.com/ai-inference/api-key) 创建 API Key，确认账号能调用该模型 | 使用中国大陆接入点。先在控制台核对单价和可用余额，按账号结算 |
+
+1. 选平台，点 **获取 API Key**。复制该平台的密钥，回到 DSH 粘贴，点 **验证并暂存密钥**。测试只向所选平台发出一句固定短句，可能消耗筛选额度，不发送聊天内容，也不调用 Flash。
+2. 验证成功后，点 **启用 Jev 筛选和付费转述**。需要以后新建的会话也用这个来源时，先勾选 **同时设为本机新会话默认来源**。验证本身不会切换当前会话。
+3. 现在发送任务。所选平台的 Jev 筛选候选片段，Flash 只转述选中的进展。切换时不会补发旧片段。密钥仅在本次 DSH 进程内暂存，重启后若缺少密钥，请重新填写。想长期使用可向启动 DSH 的进程提供 `JEV_EDGEONE_API_KEY`（也支持 `MAKERS_MODELS_KEY`）或 `JEV_QINIU_API_KEY`。
+
+**遇到地区限制**时，插件会停止在当前进程自动重试 OpenCode。网络恢复后，在「其他设置」选择 OpenCode 并点「测试连接」，成功后可重新启用。密钥错误请核对所属平台，权限不足请确认能调用 Jev，限流或额度不足请查看控制台。失败时不会自动切换到另一家联网服务。
+
+**数据去向**由所选平台及上游决定。国内入口不保证仅在境内处理或零留存。[七牛云请求日志说明](https://developer.qiniu.com/products/aitokenapi/0-log-download-api)列出的日志保留周期约为 30 天，具体以平台配置为准。这一时长不能用来推断对话正文的保存期限。请勿发送机密内容。两种来源的 Flash 转述都另行计费。
 
 ## 命令行安装与试用
 
 只有使用桌面版命令行时，才需要先启动过一次 DSH 以初始化配置，并在运行命令前完全退出桌面应用。Web 用户将 `desktop` 换成 `web`。
 
 ```powershell
-dsh plugin --profile desktop add dsh-jev-thinkout@0.7.5
+dsh plugin --profile desktop add dsh-jev-thinkout
 ```
 
-也可以下载维护版 `dsh-jev-thinkout-0.7.5.tgz`，保留安装包。在同一目录用目标 DeepSeek Harness 的 CLI 安装。
+也可以下载维护版 `dsh-jev-thinkout-0.8.0.tgz`，保留安装包。在同一目录用目标 DeepSeek Harness 的 CLI 安装。
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.5.tgz
+dsh plugin --profile desktop add ./dsh-jev-thinkout-0.8.0.tgz
 ```
 
 如果 PATH 指向旧版 CLI，Windows 可改用桌面安装目录中的 `resources/runtime/cli/bin/dsh.cmd`。使用 Web 版时把 `desktop` 换成 `web`。安装后重启对应宿主。正式的 npm 版本和本地维护版可能不同。
@@ -55,7 +72,7 @@ dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.5.tgz
 
 ## 停止和恢复联网
 
-在「进度设置 → 进度来源」中，点「停止本会话联网」后，本会话只在本机识别进展。想恢复时，点「启用 Jev + 付费 Flash」，立即处理后续片段，包括当前任务。手动停止、服务出错后切回本机的会话，以及从旧版显示缓存恢复的会话，都不会因为重启自动联网。如果升级前本机就没有该会话的插件记录，插件会按新会话处理。要全部停用，请在 DSH 的「已安装」中关闭插件。
+在「进度设置 → 进度来源」中，点「停止本会话联网」后，本会话只在本机识别进展。想恢复时，在「进度来源」选择服务并启用，后续片段才会交给所选服务。手动停止、服务出错后切回本机的会话，以及从旧版显示缓存恢复的会话，都不会因为重启自动联网。如果升级前本机就没有该会话的插件记录，插件会按新会话处理。要全部停用，请在 DSH 的「已安装」中关闭插件。
 
 ## 其他设置
 
@@ -63,7 +80,9 @@ dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.5.tgz
 
 | 选择 | 插件处理方式 | 适用情况 |
 | --- | --- | --- |
-| OpenCode Jev 1.13 Free 筛选（默认） | 限时免费筛选，DeepSeek Flash 按量计费 | 无需另填 Key，受地区和额度限制 |
+| OpenCode Jev 1.13 Free 筛选（初始默认） | 限时免费筛选，DeepSeek Flash 按量计费 | 无需另填 Key，受地区和额度限制 |
+| 腾讯云 EdgeOne Jev | Makers Jev 筛选，Flash 转述 | 有 Makers API Key，进行技术验证 |
+| 七牛云 Modelink Jev 1.14 | 大陆接入点筛选，Flash 转述 | 有七牛云 API Key 并已核对计费 |
 | 本机识别 | 从阶段关键词、主题和工具事件组合简短中文转述。无需 Key，无额外模型调用 | 日常工作、演示、不希望进度另发给其他服务 |
 | 本机 + Flash 转述 | 在本机选择片段，单独调用当前 DeepSeek 渠道的 Flash 提炼转述与小结。无需 JeV Key | 需要具体的自然语言描述，接受额外模型费用 |
 | Cloudflare Clef Flash 筛选 | 先由 Workers AI 筛选，再由 DeepSeek Flash 转述 | 有 Workers AI 权限，关注标准推理的内容留存政策 |
@@ -77,13 +96,13 @@ dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.5.tgz
 
 ## 筛选服务、凭据与发送范围
 
-OpenCode 默认尝试匿名调用。需要配置凭据时，打开「连接与用量 → 管理凭据（可选）」，选择相应服务。仅保存凭据不会发出测试片段。要改用 Cloudflare，请在「进度来源 → 其他设置」手动切换。
+腾讯云和七牛云按[国内 Jev 接入](#国内-jev-接入)配置。OpenCode 默认尝试匿名调用。OpenCode 和 Cloudflare 需要配置凭据时，打开「连接与用量 → 管理凭据（可选）」，选择相应服务。仅保存凭据不会发出测试片段。要改用 Cloudflare，请在「进度来源 → 其他设置」手动切换。
 
 - **Cloudflare**　准备 Account ID 和仅限目标账户、具有 Workers AI Read 与 Edit 权限的 [API Token](https://developers.cloudflare.com/workers-ai/get-started/rest-api/)。也可把 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN` 提供给启动 DSH 的进程。登录 Cloudflare CLI 不一定包含推理权限。[Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) 每天 10,000 Neurons 的免费额度与其他调用共享，付费计划可能产生超额费用。[零留存承诺](https://developers.cloudflare.com/workers-ai/platform/data-usage/)适用于标准无状态推理，有法律例外，服务方可能保留运行和计费元数据。
 - **OpenCode**　可选用 `JEV_OPENCODE_API_KEY`。未配置时尝试匿名调用，能否使用取决于地区和当时的服务策略。仅请求 [jev-1.13-free](https://opencode.ai/docs/console/models/)，不切换到付费型号。[普通请求不保存提示词](https://opencode.ai/legal/privacy-policy)，服务仍会将内容交给上游推理。
-- **凭据范围**　界面输入的新凭据仅在本次宿主进程内有效，同一宿主的会话共用，切换来源仅作用于当前会话。更换时先在使用该服务的会话切回本机。请使用你信任的本地或安全连接，不把密钥写入仓库。环境变量由启动环境保管。
+- **凭据范围**　界面输入的新凭据仅在本次宿主进程内有效，同一宿主的会话共用，未勾选默认来源时，切换只影响当前会话。更换时先在使用该服务的会话切回本机。请使用你信任的本地或安全连接，不把密钥写入仓库。环境变量由启动环境保管。
 - **实际发送内容**　后续思考段落会逐行过滤。排除超长行、代码围栏内文本等，遮盖常见密钥、链接、邮箱及部分路径。筛选方收到的是候选片段和固定问题，片段可能含问题原文或敏感信息。选中片段、简要任务类别和近期小结交给当前 DeepSeek 渠道转述，适用该渠道的留存和计费规则。筛选请求可经宿主支持的 HTTPS 代理发送。
-- **次数和失败处理**　较少、适中、较多对应每轮最多 4、8、16 次筛选和 2、4、8 次 Flash 转述。触及上限后不再增加相应请求。OpenCode 或 Cloudflare 筛选超时、返回异常、限流或 Flash 请求失败时，本会话切回本机，不会更换筛选商。没有片段入选时，有可识别主题才补本机小结。恢复联网需手动重新启用。
+- **次数和失败处理**　较少、适中、较多对应每轮最多 4、8、16 次筛选和 2、4、8 次 Flash 转述。触及上限后不再增加相应请求。所选服务筛选超时、返回异常、限流或 Flash 请求失败时，本会话切回本机，不会更换筛选商。没有片段入选时，有可识别主题才补本机小结。恢复联网需手动重新启用。
 
 ## 本机、直接转述与旧版连接
 
@@ -100,7 +119,7 @@ OpenCode 默认尝试匿名调用。需要配置凭据时，打开「连接与�
 - “显示”页可切换进度外观、小结样式和流程方向。隐藏输入框上方的进度不会禁用聊天转述，也不会停止已启用的联网服务。流程和设置入口仍可使用。
 - 本机记录按首次识别的顺序显示。可用横向或竖向布局。窄屏会自动换行。点“定位最近”回到最后记录，点“适应宽度”恢复合适的比例。
 - 有任务关系时可查看父子任务、串行、并行和修订关系。没有依据的依赖关系不会补画。“已记录”只表示观察过相关活动。“已报告完成”与经验证完成分开显示。
-- 旧版 System Duo 筛选支持调整严格程度和阈值。提高阈值会减少记录。在“连接与用量”查看当前会话统计，插件详情页显示本机保留会话的汇总。缺少价格或用量时无法核定费用。OpenCode 与 Cloudflare 分别显示各自的统计，筛选费用以服务方为准。兼容的 dsh-cost-meter 可以同步 Flash 与旧版 System Duo 辅助调用，详见[兼容说明](../integrations/dsh-cost-meter/README.md)。
+- 旧版 System Duo 筛选支持调整严格程度和阈值。提高阈值会减少记录。在“连接与用量”查看当前会话统计，插件详情页显示本机保留会话的汇总。缺少价格或用量时无法核定费用。各筛选服务分别显示统计，筛选费用以服务方为准。兼容的 dsh-cost-meter 可以同步 Flash 与旧版 System Duo 辅助调用，详见[兼容说明](../integrations/dsh-cost-meter/README.md)。
 
 ## 故障排查和卸载
 

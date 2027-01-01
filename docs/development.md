@@ -26,10 +26,10 @@ npm run build
 npm pack --pack-destination .
 ```
 
-用桌面版 CLI 安装前，先启动一次 DSH 以初始化配置，再完全退出应用。按[使用指南](user-guide.md)安装生成的 `dsh-jev-thinkout-0.7.5.tgz`。
+用桌面版 CLI 安装前，先启动一次 DSH 以初始化配置，再完全退出应用。按[使用指南](user-guide.md)安装生成的 `dsh-jev-thinkout-0.8.0.tgz`。
 
 ```powershell
-dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.5.tgz
+dsh plugin --profile desktop add ./dsh-jev-thinkout-0.8.0.tgz
 ```
 
 开发时可使用独立的 DSH profile，避免与日常配置混在一起。宿主读取 `cordis.patch.yml` 自动加载插件。只有旧版 System Duo + 原生翻译模式需要 DSH 原生翻译插件。
@@ -49,7 +49,7 @@ dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.5.tgz
     flowDirection: horizontal
 ```
 
-新会话默认使用 `opencode`。仅当 `request/header` 匹配支持的官方 Flash 或 Pro 路由时，插件才处理任务。OpenCode Jev 1.13 Free 负责筛选，Flash 转述单独计费。`enabled: false` 禁用插件，`naturalSummaries: false` 或宿主无法提供 Flash 转述时不自动联网。隐藏进度条只影响显示。
+初次安装时新会话默认使用 `opencode`。用户可在进度设置中修改新会话默认来源。仅当 `request/header` 匹配支持的官方 Flash 或 Pro 路由时，插件才处理任务。OpenCode Jev 1.13 Free 负责筛选，Flash 转述单独计费。`enabled: false` 禁用插件，`naturalSummaries: false` 或宿主无法提供 Flash 转述时不自动联网。隐藏进度条只影响显示。
 
 旧版显示缓存、用户已停止联网或服务失败后切回本机的会话，不因重启自动联网。展示缓存最多 32 份，回收前会为不允许自动联网的会话保留空的 .paused 标记，文件名使用会话 ID 的哈希值。若升级前插件就已没有某一会话的记录，插件只能按新会话处理。不要用旧的 `summaryMode`、凭据或历史记录恢复其他服务。用户可在「进度设置 → 进度来源 → 其他设置」中手动切换来源。
 
@@ -64,9 +64,11 @@ dsh plugin --profile desktop add ./dsh-jev-thinkout-0.7.5.tgz
 ```sh
 node scripts/compare-decisions.mjs clef holdout --live
 node scripts/compare-decisions.mjs opencode holdout --live
+node scripts/compare-decisions.mjs edgeone holdout --live
+node scripts/compare-decisions.mjs qiniu holdout --live
 ```
 
-Cloudflare 使用正式 REST 地址，凭据要求见[使用指南](user-guide.md)。OpenCode 未设 `JEV_OPENCODE_API_KEY` 时匿名请求。脚本按行给出 JSON，每条含处理时间、活动、意图、展示判断及匹配结果。只统计筛选步骤，无 Flash 调用。按 `round` 和 `id` 配对比较，逐项区分请求成功、是否该展示、活动和有意义片段的意图。报告中位耗时及按最近秩计算的 P95。重复同一批样本可检验一致性，不能据此推断总体准确率或长期可用性。
+腾讯云使用 `JEV_EDGEONE_API_KEY` 或 `MAKERS_MODELS_KEY`，七牛云使用 `JEV_QINIU_API_KEY`。Cloudflare 使用正式 REST 地址，凭据要求见[使用指南](user-guide.md)。OpenCode 未设 `JEV_OPENCODE_API_KEY` 时匿名请求。脚本按行给出 JSON，每条含处理时间、活动、意图、展示判断及匹配结果。只统计筛选步骤，无 Flash 调用。按 `round` 和 `id` 配对比较，逐项区分请求成功、是否该展示、活动和有意义片段的意图。报告中位耗时及按最近秩计算的 P95。重复同一批样本可检验一致性，不能据此推断总体准确率或长期可用性。
 
 ## 提交范围
 

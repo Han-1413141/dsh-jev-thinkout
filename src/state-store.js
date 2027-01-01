@@ -1,17 +1,50 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { isDecisionMode } from './decisions.js';
 
-const usesDefault = state => state?.presentation==='stage-summary-v3' && state.modeVersion===2 &&
+export const isDefaultSource = mode => mode === 'local' || isDecisionMode(mode);
+const hasOpenCodeConsent = state => state?.presentation==='stage-summary-v3' && state.modeVersion===2 &&
   state.defaultJev===true && Array.isArray(state.messages) && Array.isArray(state.graph?.nodes);
 
 // Separate plugin storage: never writes DSH session logs or prompt messages.
 export class StateStore {
   constructor(directory,{limit=32}={}) {
     this.directory=directory;this.limit=limit;this.pending=new Map();this.timer=null;
+    this.defaultFile=path.join(directory,'default-source.json');
+    this.welcomeFile=path.join(directory,'welcome-seen');
     fs.mkdirSync(directory,{recursive:true});
   }
   filename(id) {return path.join(this.directory,createHash('sha256').update(id).digest('hex')+'.json');}
+  showWelcome() {
+    return !fs.existsSync(this.welcomeFile) && !fs.existsSync(this.defaultFile);
+  }
+  dismissWelcome() {
+    try {fs.writeFileSync(this.welcomeFile,'',{mode:0o600});return true;}
+    catch {return false;}
+  }
+  readDefaultSource() {
+    try {
+      if(fs.statSync(this.defaultFile).size>256)return 'local';
+      const {mode}=JSON.parse(fs.readFileSync(this.defaultFile,'utf8'));
+      return isDefaultSource(mode) ? mode : 'local';
+    } catch(error) {
+      // Only a fresh installation gets the built-in online default.
+      return error.code==='ENOENT' ? 'opencode' : 'local';
+    }
+  }
+  setDefaultSource(mode) {
+    if(!isDefaultSource(mode))return false;
+    const temporary=this.defaultFile+'.'+randomUUID()+'.tmp';
+    try {
+      fs.writeFileSync(temporary,JSON.stringify({mode}),{mode:0o600,flag:'wx'});
+      fs.renameSync(temporary,this.defaultFile);
+      return true;
+    } catch {
+      try {fs.rmSync(temporary,{force:true});} catch {}
+      return false;
+    }
+  }
   // A stop must outlive the bounded display cache. Keep only an empty
   // marker named with the same session hash, never a session ID or content.
   setPaused(id,paused) {
@@ -22,12 +55,13 @@ export class StateStore {
       return true;
     } catch {return false;}
   }
-  allowsDefault(id,state) {
+  sourceFor(id,state,defaultSource) {
     const file=this.filename(id);
-    if(fs.existsSync(file+'.paused'))return false;
+    if(fs.existsSync(file+'.paused'))return 'local';
+    if(state)return hasOpenCodeConsent(state) ? 'opencode' : 'local';
     // An old, unreadable or truncated cache cannot opt a prior chat in.
-    if(!state)return !fs.existsSync(file);
-    return usesDefault(state);
+    if(fs.existsSync(file))return 'local';
+    return fs.existsSync(file+'.opencode') ? 'opencode' : defaultSource;
   }
   read(id) {
     try {
@@ -67,16 +101,16 @@ export class StateStore {
         .map(name=>({file:path.join(this.directory,name),time:fs.statSync(path.join(this.directory,name)).mtimeMs}))
         .sort((a,b)=>b.time-a.time);
       for(const {file} of files.slice(this.limit)){
-        // Migrate pre-0.7.4 and unreadable records before the only evidence
-        // of their local-only setting disappears. A failed write keeps it.
-        let networkDefault=false;
+        // Keep old chats out of a future default provider after eviction.
+        // The original OpenCode permission never covers a different service.
+        let openCode=false;
         try {
           if(fs.statSync(file).size<=1200000){
             const state=JSON.parse(fs.readFileSync(file,'utf8'));
-            networkDefault=usesDefault(state) && this.filename(state.sessionId)===file;
+            openCode=hasOpenCodeConsent(state) && this.filename(state.sessionId)===file;
           }
         } catch { /* Unreadable history is never a network preference. */ }
-        if(!networkDefault)fs.writeFileSync(file+'.paused','',{mode:0o600});
+        fs.writeFileSync(file+(openCode?'.opencode':'.paused'),'',{mode:0o600});
         fs.unlinkSync(file);
       }
     } catch {}

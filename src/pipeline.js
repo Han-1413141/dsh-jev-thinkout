@@ -37,7 +37,7 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
   signal.addEventListener('abort', abort, { once:true });
 });
 
-export const MODES = Object.freeze(['local', 'clef', 'opencode', 'flash', 'jev', 'light', 'native']);
+export const MODES = Object.freeze(['local', 'clef', 'opencode', 'edgeone', 'qiniu', 'flash', 'jev', 'light', 'native']);
 export const usesJeV = mode => ['jev','light','native'].includes(mode);
 
 export class ProgressPipeline {

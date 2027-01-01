@@ -1,4 +1,4 @@
-import { selectedText, fallbackMessage, isDecisionMode } from './decisions.js';
+import { selectedText, fallbackMessage, isDecisionMode, DECISION_MODES } from './decisions.js';
 import { ACTIVITIES, ACTIVITY_LABELS, fallbackStatus } from './core/activities.js';
 import { localTopic } from './local-progress.js';
 
@@ -6,7 +6,7 @@ const emptyUsage = () => ({calls:0,failures:0,cancelled:0,missingUsage:0,inputTo
 const countFields = ['calls','failures','cancelled','missingUsage','inputTokens'];
 export function combinedDecisionUsage(states) {
   const summary={};
-  for(const mode of ['opencode','clef']) {
+  for(const mode of DECISION_MODES) {
     const record={};
     for(const key of countFields) {
       record[key]=0;
@@ -26,7 +26,7 @@ export class Screening {
   constructor(pipeline,router) {
     this.pipeline=pipeline;
     this.router=router;
-    this.usage={clef:emptyUsage(),opencode:emptyUsage()};
+    this.usage=Object.fromEntries(DECISION_MODES.map(name=>[name,emptyUsage()]));
     this.count=0;
     this.reset();
   }
@@ -40,10 +40,10 @@ export class Screening {
     this.focus=null;
   }
   snapshot() {
-    return {clef:{...this.usage.clef},opencode:{...this.usage.opencode}};
+    return Object.fromEntries(DECISION_MODES.map(name=>[name,{...this.usage[name]}]));
   }
   restore(stored) {
-    for (const name of ['clef','opencode']) {
+    for (const name of DECISION_MODES) {
       for (const key of Object.keys(this.usage[name])) {
         const n=stored?.[name]?.[key];
         if (Number.isSafeInteger(n) && n>=0) this.usage[name][key]=n;

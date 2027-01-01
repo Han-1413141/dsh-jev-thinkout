@@ -30,6 +30,8 @@ export function mountTaskFlow(holder,{phase,status,onMetrics=()=>{}}={}){
       const intent = record.intent === 'active' && item.status === 'recorded' ? 'recorded' : record.intent;
       const metadata = [phase[record.phase] || '工作进展', status[intent] || '进展记录'];
       if (record.summaryMode === 'clef') metadata.push('Cloudflare Clef Flash 筛选');
+      if (record.summaryMode === 'edgeone') metadata.push('腾讯云 EdgeOne Jev 筛选');
+      if (record.summaryMode === 'qiniu') metadata.push('七牛云 Modelink Jev 筛选');
       if (record.summaryMode === 'opencode') metadata.push('OpenCode Jev 1.13 Free 筛选');
       row.append(el('span','jev-flow-event-meta',metadata.join(' · ')),el('p','',record.summary || record.text));
       list.append(row);

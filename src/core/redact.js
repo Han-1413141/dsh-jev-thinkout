@@ -6,7 +6,7 @@
 
 const REDACTED = '[REDACTED]';
 const REDACTED_KEY = '[REDACTED PRIVATE KEY]';
-const SENSITIVE_KEY = /(?:api[_-]?key|apikey|access[_-]?key|secret|token|password|passwd|credentials?|private[_-]?key|client[_-]?secret)/i;
+const SENSITIVE_KEY = /(?:makers_models_key|api[_-]?key|apikey|access[_-]?key|secret|token|password|passwd|credentials?|private[_-]?key|client[_-]?secret)/i;
 
 const STRING_RULES = [
   // PEM private keys, including OpenSSH.
@@ -37,10 +37,10 @@ const STRING_RULES = [
   [/(["'])((?:x-api-key|api-key|authorization|proxy-authorization))(?![A-Za-z])\1(\s*:\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}]+)/gi,
     (_match, quote, key, separator) => `${quote}${key}${quote}${separator}"${REDACTED}"`],
   // JSON-style sensitive keys: {"apiKey":"..."} or {'token': '...'}.
-  [/(["'])([A-Za-z0-9_.-]*(?:api[_-]?key|apikey|access[_-]?key|secret(?:[_-]?key)?|token|password|passwd|credentials?|private[_-]?key|client[_-]?secret))(?![A-Za-z])\1(\s*:\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}]+)/gi,
+  [/(["'])([A-Za-z0-9_.-]*(?:makers_models_key|api[_-]?key|apikey|access[_-]?key|secret(?:[_-]?key)?|token|password|passwd|credentials?|private[_-]?key|client[_-]?secret))(?![A-Za-z])\1(\s*:\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}]+)/gi,
     (_match, quote, key, separator) => `${quote}${key}${quote}${separator}"${REDACTED}"`],
   // Environment or assignment style: DEEPSEEK_API_KEY=..., token: ...
-  [/\b([A-Za-z0-9_]*(?:API[_-]?KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIALS?|PRIVATE[_-]?KEY|ACCESS[_-]?KEY)[A-Za-z0-9_]*)(\s*[:=]\s*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s"',;&]+))/gi,
+  [/\b([A-Za-z0-9_]*(?:MAKERS_MODELS_KEY|API[_-]?KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIALS?|PRIVATE[_-]?KEY|ACCESS[_-]?KEY)[A-Za-z0-9_]*)(\s*[:=]\s*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s"',;&]+))/gi,
     (_match, key, separator, doubleQuoted, singleQuoted) => {
       if (doubleQuoted !== undefined) return `${key}${separator}"${REDACTED}"`;
       if (singleQuoted !== undefined) return `${key}${separator}'${REDACTED}'`;

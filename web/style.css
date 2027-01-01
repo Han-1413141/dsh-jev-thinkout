@@ -231,7 +231,7 @@ body[data-ds-dark-theme] :is(.jev,.jev-chat-thread){
 .jev-consent{margin:13px 0;padding:10px 12px;border:1px solid var(--jev-rule);border-radius:9px}
 .jev-consent p{margin:0}
 .jev-mode-actions button{margin:4px 0 0;padding:8px 14px;color:white;background:#405eda;border:0;border-radius:8px;font-size:13px}
-.jev-source .jev-fallback{padding:10px 12px;background:var(--jev-wash);color:var(--jev-fg);border-radius:8px;overflow-wrap:anywhere}
+.jev-source .jev-fallback:not(:empty){margin-bottom:12px;padding:10px 12px;background:var(--jev-wash);color:var(--jev-fg);border-radius:8px;overflow-wrap:anywhere}
 .jev-mode-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .jev-mode-actions .jev-apply-mode:not([hidden])+.jev-configure{background:transparent;color:var(--jev-accent)}
 .jev-mode-actions button:disabled{opacity:.65;cursor:default}
@@ -298,3 +298,26 @@ body[data-ds-dark-theme] :is(.jev,.jev-chat-thread){
 .jev-chat-thread .jev-chat-message[data-jev-kind=progress]+.jev-chat-message[data-jev-kind=progress] .jev-chat-head{width:2em;font-size:inherit;justify-content:flex-end}
 .jev-chat-thread .jev-chat-message[data-jev-kind=progress]+.jev-chat-message[data-jev-kind=progress] .jev-chat-head::before{content:'•';padding-right:4px;color:var(--jev-muted)}
 .jev-settings-dialog .jev-strictness-label[hidden],.jev-settings-dialog .jev-thresholds[hidden]{display:none}
+
+/* Jev setup stays inside the source tab, including on narrow docks. */
+.jev .jev-recover{border:0;color:var(--jev-accent);background:transparent;font-size:12px;white-space:nowrap}
+.jev-gateways{margin-bottom:14px}
+.jev-gateway-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}
+.jev .jev-gateway-options button{background:var(--jev-bg);border:1px solid var(--jev-rule);border-radius:10px;color:var(--jev-fg);padding:10px 12px;text-align:left;font-size:13px}
+.jev .jev-gateway-options button:hover,.jev .jev-gateway-options button[aria-pressed=true]{border-color:var(--jev-accent);background:var(--jev-wash)}
+.jev-gateway-options small,.jev-access small{display:block;color:var(--jev-muted);margin-top:4px;font-size:12px;line-height:1.5}
+.jev-access a{color:var(--jev-accent);margin:6px 10px 6px 0;display:inline-block;font-size:12px}
+.jev-access input{display:block;min-width:0;width:100%;border:1px solid var(--jev-rule);color:var(--jev-fg);border-radius:8px;font:inherit;padding:8px 10px;background:var(--jev-bg)}
+.jev .jev-apply-mode,.jev .jev-probe-result{scroll-margin-block:16px}
+.jev .jev-probe{padding:7px 12px;margin:9px 0 2px;font-size:13px;border:1px solid var(--jev-rule);border-radius:8px;background:var(--jev-bg);color:var(--jev-accent)}
+.jev .jev-default-option{display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px}
+.jev .jev-default-option input{accent-color:var(--jev-accent);margin:0}
+.jev .jev-default-option[hidden],.jev-access [hidden],.jev .jev-recover[hidden],.jev .jev-quick [hidden]{display:none!important}
+.jev .jev-advanced .jev-setting-label{flex-wrap:wrap;gap:6px}
+.jev .jev-advanced select{max-width:100%}
+.jev-welcome{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--jev-rule);border-radius:12px;background:var(--jev-bg);color:var(--jev-fg);margin-bottom:8px}
+.jev-welcome p,.jev-setting-section .jev-steps{text-wrap:balance;color:var(--jev-muted);font-size:12px;line-height:1.6;margin:3px 0 0}
+.jev-welcome-actions{display:flex;gap:6px;flex-shrink:0}
+.jev .jev-welcome-actions button{border-radius:8px;border:0;padding:7px 10px;white-space:nowrap;font-size:12px;background:transparent;color:var(--jev-muted)}
+.jev .jev-welcome-actions .jev-welcome-start,.jev .jev-welcome-actions button:hover{color:var(--jev-accent);background:var(--jev-wash)}
+@container (max-width:620px){.jev-welcome{flex-direction:column;align-items:stretch;gap:8px}.jev-welcome-actions{flex-wrap:wrap}}

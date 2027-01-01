@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decisionModeStatus, progressBarLabel, takeProviderCredentials } from '../web/canvas.js';
+import { connectionError, sourceWarning, decisionModeStatus, progressBarLabel, takeProviderCredentials } from '../web/canvas.js';
 
-const providers = {clef:{configured:false}, opencode:{configured:false}};
+const providers = {clef:{configured:false}, opencode:{configured:false}, edgeone:{configured:false}, qiniu:{configured:false}};
 
-test('new modes need explicit host and Flash support, only Cloudflare requires credentials', () => {
-  for (const provider of ['clef','opencode']) {
+test('new modes need explicit host and Flash support, only OpenCode can run anonymously', () => {
+  for (const provider of Object.keys(providers)) {
     assert.match(decisionModeStatus(provider, undefined, true).reason, /更新/);
     assert.match(decisionModeStatus(provider, providers, undefined).reason, /Flash/);
     assert.match(decisionModeStatus(provider, providers, false).reason, /Flash/);
     const status = decisionModeStatus(provider, providers, true);
     assert.equal(status.reason, '');
-    assert.equal(status.needsKey, provider === 'clef');
+    assert.equal(status.needsKey, provider !== 'opencode');
     const configured = decisionModeStatus(provider, {[provider]:{configured:true}}, true);
     assert.equal(configured.needsKey, false);
     assert.equal(configured.configured, true);
@@ -37,7 +37,7 @@ test('only the chosen provider gets its own fields and all inputs are cleared be
 });
 
 test('idle progress bar has no mode, price or waiting copy', () => {
-  for (const mode of ['opencode', 'local', 'flash', 'clef', 'jev', 'native', 'light']) {
+  for (const mode of ['opencode', 'edgeone', 'qiniu', 'local', 'flash', 'clef', 'jev', 'native', 'light']) {
     assert.equal(progressBarLabel({running:false, turn:null, message:'等待任务'}, mode), '');
     assert.equal(progressBarLabel({}, mode), '');
   }
@@ -53,4 +53,21 @@ test('progress bar retains live work, completion and actionable problems', () =>
   const fallback = {decisionFallback:true, message:'服务不可用'};
   assert.equal(progressBarLabel(fallback, 'local'), '本轮已退回本机 · 服务不可用');
   assert.equal(progressBarLabel(fallback, 'local', '任务进度已关闭'), '任务进度已关闭');
+});
+
+test('gateway errors distinguish regional denial from authentication, authorization and quota', () => {
+  assert.match(connectionError('region'),/地区/);
+  assert.match(connectionError('http_401'),/密钥/);
+  assert.match(connectionError('http_403'),/权限/);
+  assert.match(connectionError('http_429'),/额度/);
+  assert.doesNotMatch(connectionError('private response'),/private/);
+});
+
+test('a new gateway failure is visible even when OpenCode is still blocked',()=>{
+  for(const fallback of ['七牛云 Modelink认证失败，已切回本机。','腾讯云 EdgeOne请求限额已达，已切回本机。','Flash 转述暂不可用，已切回本机。']) {
+    assert.equal(sourceWarning({blocked:true,fallback}),fallback);
+    assert.equal(progressBarLabel({decisionFallback:fallback,message:'等待任务'},'local'),fallback);
+  }
+  assert.match(sourceWarning({blocked:true}),/地区/);
+  assert.match(sourceWarning({missing:'qiniu'}),/七牛云/);
 });

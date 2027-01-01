@@ -1,8 +1,8 @@
 {
   "name": "dsh-jev-thinkout",
-  "version": "0.7.5",
+  "version": "0.8.0",
   "type": "module",
-  "description": "JeV Thinkout 为 DeepSeek Harness 显示任务进度、阶段小结和流程图，启用后新会话默认由 OpenCode Jev 限时免费筛选，DeepSeek Flash 转述另行计费",
+  "description": "JeV Thinkout 为 DeepSeek Harness 显示任务进度、阶段小结和流程图，初装默认使用 OpenCode Jev 筛选，可接入腾讯云或七牛云 Jev，DeepSeek Flash 转述另行计费",
   "main": "./src/host.js",
   "exports": {
     ".": "./src/host.js",

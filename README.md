@@ -32,7 +32,7 @@ JeV Thinkout 是 DeepSeek Harness（DSH）的插件，支持 Flash 和 Pro。它
 
 ## 在 DSH 里安装
 
-**新会话默认联网。** OpenCode Jev 1.13 Free 筛选限时免费，无需另填 Key。DeepSeek Flash 转述按量计费，即使主会话用 Pro 也是如此。候选片段会发给 OpenCode 及上游，选中片段、任务类别和近期小结会发给当前 DeepSeek 渠道。
+**初次安装时，新会话默认联网。** OpenCode Jev 1.13 Free 筛选限时免费，无需另填 Key。DeepSeek Flash 转述按量计费，即使主会话用 Pro 也是如此。候选片段会发给 OpenCode 及上游，选中片段、任务类别和近期小结会发给当前 DeepSeek 渠道。
 
 1. 打开侧栏 **插件 → 添加插件**，在「包名或地址」粘贴下面的包名，点「安装」。
 
@@ -41,9 +41,11 @@ JeV Thinkout 是 DeepSeek Harness（DSH）的插件，支持 Flash 和 Pro。它
    ```
 
 2. 在「已安装」里选中这个插件，打开 **启用插件**。如果 DSH 提示重启，按提示操作。
-3. 新建 Flash 或 Pro 会话，开启思考，直接发送任务。
+3. 新建 Flash 或 Pro 会话。首次使用时，在输入框上方选 **接入国内 Jev** 或 **沿用 OpenCode**。开启思考，发送任务。
 
-不想在某次对话中外发片段时，发消息前点进度条右侧的调节图标，选择 **进度来源 → 停止本会话联网**。其他新会话仍默认开启。要全部停用，请在 DSH 插件页关闭插件。
+**OpenCode 所在地区不可用？** 点 **更换 Jev**，选腾讯云 EdgeOne（共享免费额度，仅供技术验证）或七牛云 Modelink（大陆接入点，按账户计费）。点「获取 API Key」，粘贴密钥并验证，再确认启用。想让新会话也用这家，启用前勾选「同时设为本机新会话默认来源」。[查看接入步骤和数据去向](docs/user-guide.md#国内-jev-接入)
+
+不想在某次对话中外发片段时，发消息前点进度条右侧的调节图标，选择 **进度来源 → 停止本会话联网**。停止当前会话不会修改新会话的默认来源。要全部停用，请在 DSH 插件页关闭插件。
 
 安装源查不到时，可切换到「npm 官方源」，或从 [GitHub Release](https://github.com/Han-1413141/dsh-jev-thinkout/releases/latest) 下载 `.tgz`，把它在 DSH 所在电脑上的完整路径粘贴到「包名或地址」。命令行安装和升级见[使用指南](docs/user-guide.md)。
 
@@ -70,12 +72,12 @@ JeV Thinkout 是 DeepSeek Harness（DSH）的插件，支持 Flash 和 Pro。它
 
 Jev 模式默认每轮最多筛选 8 次、转述 4 次。在「连接与用量」里可查实际调用次数。使用第三方渠道时，以该渠道账单为准。
 
-**筛选或转述失败时自动退回本机**，本机处理进展不额外收费，也不会改用其他联网服务。旧版留有记录的会话和已停止联网的会话不会随重启自动开启，需要时在「进度来源」点「启用 Jev + 付费 Flash」。隐藏进度条不会停止联网。主对话仍按 DSH 配置运行。
+**筛选或转述失败时自动退回本机**，本机处理进展不额外收费，也不会改用其他联网服务。旧版留有记录的会话和已停止联网的会话不会随重启自动开启，需要时在「进度来源」重新选择服务并启用。隐藏进度条不会停止联网。主对话仍按 DSH 配置运行。
 
 <details>
 <summary>服务商隐私说明和其他接入方式</summary>
 
-[OpenCode 模型列表](https://opencode.ai/docs/console/models/)可查看 Jev 的免费状态。如需手动选择其他来源，可展开「进度设置 → 进度来源 → 其他设置」。
+[OpenCode 模型列表](https://opencode.ai/docs/console/models/)可查看 Jev 的免费状态。如需切换，在「进度设置 → 进度来源」选择服务。国内接入点也可能转发至上游，不能保证全部在境内处理或零留存。
 
 [OpenCode 的隐私政策](https://opencode.ai/legal/privacy-policy)说明普通推理不保存提示词，实际推理仍经过上游。[Cloudflare 的数据使用说明](https://developers.cloudflare.com/workers-ai/platform/data-usage/)列出了标准无状态推理的留存政策、法律例外和运营元数据。Clef Flash 需要 Account ID 和具备 Workers AI 推理权限的 Token。DeepSeek 渠道的留存规则另行适用。
 

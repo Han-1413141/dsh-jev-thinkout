@@ -58,7 +58,7 @@ test('router isolates credentials, fixed endpoints and the free model',async t=>
   assert.equal(calls[1].key,undefined);
   assert.equal(calls[1].request.model,'jev-1.13-free');
   assert.deepEqual(Object.keys(calls[0].request).sort(),['model','questions','state']);
-  assert.deepEqual(r.status(),{clef:{configured:true},opencode:{configured:false}});
+  assert.deepEqual(r.status(),{clef:{configured:true},opencode:{configured:false},edgeone:{configured:false},qiniu:{configured:false}});
   assert.throws(()=>decisionRequest('other',phrase),{code:'invalid_provider'});
 });
 test('malformed decisions, unknown models, errors and invalid probabilities fail closed',()=>{
